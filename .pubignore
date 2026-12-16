@@ -1,0 +1,16 @@
+# `dart pub publish` reads this file INSTEAD OF .gitignore, so the local-output
+# rules are repeated here. Tests and the maintainer tool are not published.
+/test/
+/tool/
+
+.dart_tool/
+.packages
+build/
+.pub/
+pubspec.lock
+*.iml
+*.ipr
+*.iws
+.idea/
+.vscode/
+doc/api/

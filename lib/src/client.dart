@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 
 import 'config.dart';
 import 'exceptions.dart';
+import 'models/answer.dart';
+import 'services/query_service.dart';
 import 'services/astrology_service.dart';
 import 'services/vastu_cad_service.dart';
 import 'services/vastu_rules_service.dart';
@@ -36,10 +38,15 @@ import 'services/geocode_service.dart';
 
 /// Main client for the Vedika Intelligence API.
 ///
-/// Instantiate with your API key and access all 23 domain services:
+/// Access all 23 domain services. A Vedika API key belongs on a server; an app
+/// points the client at your own backend, which adds the key:
 ///
 /// ```dart
-/// final vedika = VedikaClient(apiKey: 'vk_live_...');
+/// final vedika = VedikaClient(
+///   apiKey: userSessionToken, // your app's own token, not a Vedika key
+///   baseUrl: 'https://your-api.example',
+///   trustedHosts: const ['your-api.example'],
+/// );
 /// final chart = await vedika.astrology.birthChart(birthDetails);
 /// vedika.dispose();
 /// ```
@@ -58,7 +65,10 @@ class VedikaClient {
   static const String vedikaApiHost = 'api.vedika.io';
 
   /// SDK version sent as `X-SDK`. Keep in step with `pubspec.yaml`.
-  static const String sdkVersion = '1.0.5';
+  static const String sdkVersion = '1.0.6';
+
+  /// Plain-language questions, whole or streamed, with `ask_user` replies.
+  late final QueryService query;
 
   /// Vedic astrology: birth charts, dashas, doshas, panchang, muhurta,
   /// matching, predictions, KP, Jaimini, Tajaka, Vastu, Lal Kitab,
@@ -201,6 +211,7 @@ class VedikaClient {
     // Throws on anything else, before any request can carry the key.
     _assertSafeBaseUrl(config.baseUrl, allowInsecureHttp, trustedHosts);
     _allowedHost = Uri.parse(config.baseUrl).host.toLowerCase();
+    query = QueryService(this);
     astrology = AstrologyService(this);
     cad = VastuCadService(this);
     rules = VastuRulesService(this);
@@ -244,7 +255,24 @@ class VedikaClient {
     Uri uri, {
     String? body,
     String? idempotencyKey,
+    Duration? timeout,
   }) async {
+    final request = _request(method, uri,
+        body: body, idempotencyKey: idempotencyKey);
+    final longest = timeout != null && timeout > config.timeout
+        ? timeout
+        : config.timeout;
+    final streamed = await _httpClient.send(request).timeout(longest);
+    return http.Response.fromStream(streamed);
+  }
+
+  /// Builds a request that carries the key, for this client's host only.
+  http.Request _request(
+    String method,
+    Uri uri, {
+    String? body,
+    String? idempotencyKey,
+  }) {
     // Defence in depth: never attach the key to a host other than the one
     // validated at construction. The URI is built from config.baseUrl plus a
     // fixed "/v2/..." path, so this cannot fire today - it is here so that any
@@ -269,8 +297,7 @@ class VedikaClient {
     }
     request.followRedirects = false;
     if (body != null) request.body = body;
-    final streamed = await _httpClient.send(request).timeout(config.timeout);
-    return http.Response.fromStream(streamed);
+    return request;
   }
 
   /// Sends a GET request to the Vedika API.
@@ -304,11 +331,102 @@ class VedikaClient {
     String path,
     Map<String, dynamic> body, {
     String? idempotencyKey,
+    Duration? timeout,
   }) async {
     final uri = Uri.parse('${config.baseUrl}$path');
     final response = await _send('POST', uri,
-        body: jsonEncode(body), idempotencyKey: idempotencyKey);
+        body: jsonEncode(body),
+        idempotencyKey: idempotencyKey,
+        timeout: timeout);
     return _handleResponse(response);
+  }
+
+  /// The longest silence allowed between two frames of an answer stream.
+  static const Duration _streamIdle = Duration(seconds: 120);
+
+  /// POSTs and reads the reply as server-sent events. The request starts when
+  /// the stream is listened to, and cancelling the subscription closes it. A
+  /// streamed question is never sent a second time.
+  Stream<VedikaStreamEvent> postEvents(
+      String path, Map<String, dynamic> body) {
+    final idle = config.timeout > _streamIdle ? config.timeout : _streamIdle;
+    late final StreamController<VedikaStreamEvent> out;
+    StreamSubscription<String>? lines;
+    var cancelled = false;
+    var name = '';
+    var data = <String>[];
+
+    void fail(Object error) {
+      if (out.isClosed) return;
+      out.addError(error);
+      out.close();
+    }
+
+    // The transport error can name the request, so it is not passed on.
+    const dropped = VedikaStreamCutError(
+        'The connection dropped before the stream finished.');
+
+    void line(String text) {
+      if (text.isEmpty) {
+        if (data.isNotEmpty) {
+          out.add(VedikaStreamEvent.parse(
+              name.isEmpty ? 'message' : name, data.join('\n')));
+        }
+        name = '';
+        data = <String>[];
+        return;
+      }
+      final colon = text.indexOf(':');
+      final field = colon < 0 ? text : text.substring(0, colon);
+      var value = colon < 0 ? '' : text.substring(colon + 1);
+      if (value.startsWith(' ')) value = value.substring(1);
+      if (field == 'data') data.add(value);
+      if (field == 'event') name = value;
+    }
+
+    Future<void> start() async {
+      try {
+        final request = _request('POST', Uri.parse('${config.baseUrl}$path'),
+            body: jsonEncode(body));
+        request.headers['Accept'] = 'text/event-stream';
+        final response =
+            await _httpClient.send(request).timeout(config.timeout);
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          _handleResponse(await http.Response.fromStream(response));
+        }
+        final subscription = response.stream
+            .timeout(idle)
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())
+            .listen(line,
+                onError: (Object _) => fail(dropped),
+                onDone: () => out.close(),
+                cancelOnError: true);
+        if (cancelled) {
+          await subscription.cancel();
+        } else {
+          lines = subscription;
+          if (out.isPaused) subscription.pause();
+        }
+      } on VedikaApiError catch (error) {
+        fail(error);
+      } on ArgumentError catch (error) {
+        fail(error);
+      } catch (_) {
+        fail(dropped);
+      }
+    }
+
+    out = StreamController<VedikaStreamEvent>(
+      onListen: start,
+      onPause: () => lines?.pause(),
+      onResume: () => lines?.resume(),
+      onCancel: () {
+        cancelled = true;
+        return lines?.cancel();
+      },
+    );
+    return out.stream;
   }
 
   Map<String, String> get _headers => {

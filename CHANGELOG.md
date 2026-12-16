@@ -1,4 +1,16 @@
-## Unreleased
+## 1.0.6 - 2026-12-16
+
+### Added
+
+- `query`: ask a question (`ask`), or read it as a live stream of named events
+  (`stream`, `finalAnswer`), with the model's `ask_user` question typed and
+  `replyToAskUser` to answer it. Cancelling the subscription stops the request.
+- Photos with a question (`images`, with `speed: 'pro-ultra'`).
+
+### Changed
+
+- `palmistry.aiReading` now takes the photo (`image` or `images`). Before, it
+  sent an empty request, which the API refuses.
 
 ### Fixed
 

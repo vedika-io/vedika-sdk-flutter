@@ -22,6 +22,15 @@ class VedikaApiError implements Exception {
   String toString() => 'VedikaApiError($statusCode): $message';
 }
 
+/// An answer stream that stopped before it was complete. The call may have been
+/// charged, so do not send the question again without checking.
+class VedikaStreamCutError extends VedikaApiError {
+  /// The text received before the cut.
+  final String partialAnswer;
+
+  const VedikaStreamCutError(super.message, {this.partialAnswer = ''});
+}
+
 /// Thrown when the API key is invalid or missing (HTTP 401).
 class VedikaAuthError extends VedikaApiError {
   const VedikaAuthError(super.message, {super.statusCode = 401, super.body});

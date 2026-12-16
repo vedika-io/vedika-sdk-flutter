@@ -38,6 +38,7 @@ GET /sandbox/ping
 GET /v2/angel-numbers/daily
 GET /v2/angel-numbers/lookup/{number}
 GET /v2/astrology/abhijit-muhurta
+GET /v2/astrology/ayanamsa
 GET /v2/astrology/brahma-muhurta
 GET /v2/astrology/calendar/festivals
 GET /v2/astrology/calendar/month
@@ -53,8 +54,11 @@ GET /v2/astrology/gulika-kaal
 GET /v2/astrology/hora
 GET /v2/astrology/horoscope-signs
 GET /v2/astrology/horoscope/daily
+GET /v2/astrology/horoscope/daily/all-signs
 GET /v2/astrology/horoscope/monthly
+GET /v2/astrology/horoscope/monthly/all-signs
 GET /v2/astrology/horoscope/weekly
+GET /v2/astrology/horoscope/weekly/all-signs
 GET /v2/astrology/horoscope/{sign}
 GET /v2/astrology/horoscope/{sign}/monthly
 GET /v2/astrology/horoscope/{sign}/weekly

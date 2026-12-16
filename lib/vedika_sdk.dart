@@ -7,7 +7,12 @@
 /// ```dart
 /// import 'package:vedika_sdk/vedika_sdk.dart';
 ///
-/// final vedika = VedikaClient(apiKey: 'vk_live_...');
+/// // Your server holds the Vedika key; the app talks to your own backend.
+/// final vedika = VedikaClient(
+///   apiKey: userSessionToken, // your app's own token, not a Vedika key
+///   baseUrl: 'https://your-api.example',
+///   trustedHosts: const ['your-api.example'],
+/// );
 ///
 /// // Vedic birth chart
 /// final chart = await vedika.astrology.birthChart(BirthDetails(
@@ -73,6 +78,8 @@ export 'src/services/lifestyle_service.dart';
 export 'src/services/lenormand_service.dart';
 export 'src/services/oracle_service.dart';
 export 'src/services/palmistry_service.dart';
+export 'src/models/answer.dart';
+export 'src/services/query_service.dart';
 export 'src/services/rune_service.dart';
 export 'src/services/calculator_service.dart';
 export 'src/services/report_service.dart';

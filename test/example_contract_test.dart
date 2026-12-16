@@ -40,8 +40,8 @@ void main() {
     }
   });
 
-  test('the README points at the shared device receipt', () {
-    expect(readme, contains('react-native-scan/README.md'));
+  test('the README names the native hand-over and no repository path', () {
+    expect(readme, isNot(contains('sdks/')));
     expect(readme, contains('acceptCapture'));
   });
 }

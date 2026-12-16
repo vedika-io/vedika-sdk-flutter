@@ -245,7 +245,7 @@ class AstrologyService {
   /// are GET-only (a POST returns 405) and `direction/declination` is a
   /// GET+POST dual whose verified path is GET-with-query, so both dispatch
   /// GET (params become query string); everything else is POST. Mirrors
-  /// vedika-v2/src/vastu.rs.
+  /// the public API.
   Future<Map<String, dynamic>> vastu(String op, Map<String, dynamic> params) {
     final path = op.replaceAll(RegExp(r'^/+'), '');
     if (path.startsWith('reference/') || path == 'direction/declination') {

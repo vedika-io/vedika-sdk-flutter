@@ -1,4 +1,4 @@
-// Generated property response models; run scripts/sdks/sync-vastu-response-types.py.
+// Generated property response models. Do not edit by hand.
 
 class VastuArchiveDeleteDataErasureReceiptRemovedItem {
   final Map<String, dynamic> raw;

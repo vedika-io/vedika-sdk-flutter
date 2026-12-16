@@ -11,7 +11,7 @@ from pub.dev. Add to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  vedika_sdk: ^1.0.5
+  vedika_sdk: ^1.0.6
 ```
 
 To use the same release from GitHub instead, pin the release tag:
@@ -21,13 +21,30 @@ dependencies:
   vedika_sdk:
     git:
       url: https://github.com/vedika-io/vedika-sdk-flutter.git
-      ref: v1.0.5
+      ref: v1.0.6
 ```
 
 Then run:
 
 ```bash
 dart pub get
+```
+
+## Ask a question
+
+```dart
+final answer = await vedika.query
+    .stream('Career kaisa rahega?', birthDetails: birth)
+    .finalAnswer(onEvent: (event) => print(event.text ?? ''));
+
+final ask = answer.askUser;
+if (ask != null) {
+  final pick = ask.questions.first.options.first.label;
+  await vedika.query
+      .replyToAskUser([pick],
+          conversationId: answer.conversationId!, birthDetails: birth)
+      .finalAnswer();
+}
 ```
 
 ## Room scan
@@ -48,13 +65,39 @@ scan.inject = web.runJavaScript;
 
 A scan the user closes before a capture exists is `cancelled`, a platform that cannot scan is `unsupported` (call `markUnsupported()`), and every `upload()` retry of one capture reuses one idempotency key. A native scanner can hand in its own capture with `acceptCapture`.
 
+## Your API key stays on your server
+
+Anything compiled into a shipped app can be extracted by anyone who installs it,
+so a `vk_live_` or `vk_ent_` key must never be in a Flutter app. Point the client
+at your own backend, which holds the key:
+
+```dart
+final vedika = VedikaClient(
+  apiKey: userSessionToken, // your app's own token for this user, not a Vedika key
+  baseUrl: 'https://your-api.example',
+  trustedHosts: const ['your-api.example'],
+);
+```
+
+The client sends `Authorization: Bearer <apiKey>` to your backend with the same
+`/v2/...` paths the Vedika API uses. Your backend then:
+
+- checks the session token;
+- forwards only the operations your app uses, with a capped body size and a
+  per-user rate limit (every forwarded production call is billed to your key);
+- replaces the `Authorization` header with your Vedika key, forwards the
+  `Idempotency-Key` header, and sends the call to `https://api.vedika.io`.
+
+Server-side Dart can talk to the API directly, reading the key from its
+environment: `VedikaClient(apiKey: Platform.environment['VEDIKA_API_KEY']!)`.
+
 ## Quick Start
 
 ```dart
 import 'package:vedika_sdk/vedika_sdk.dart';
 
 void main() async {
-  final vedika = VedikaClient(apiKey: 'vk_live_YOUR_API_KEY');
+  // `vedika` is the client from the section above.
 
   try {
     // Get a birth chart
@@ -167,8 +210,9 @@ to calculators that do not list it; they answer 422.
 ## Configuration
 
 ```dart
+// Server-side Dart. In a mobile or web app, use your own backend (see above).
 final vedika = VedikaClient(
-  apiKey: 'vk_live_YOUR_KEY',
+  apiKey: Platform.environment['VEDIKA_API_KEY']!,
   baseUrl: 'https://api.vedika.io',  // default
   timeout: Duration(seconds: 60),     // default: 30s
 );
@@ -195,7 +239,7 @@ If you deliberately route through your own gateway, name that exact host:
 
 ```dart
 final vedika = VedikaClient(
-  apiKey: 'vk_live_YOUR_KEY',
+  apiKey: userSessionToken,
   baseUrl: 'https://vedika-proxy.your-company.internal',
   trustedHosts: const ['vedika-proxy.your-company.internal'],
 );
@@ -204,11 +248,9 @@ final vedika = VedikaClient(
 There is no "allow any host" switch. `allowInsecureHttp` relaxes the scheme
 only; it never widens the host gate.
 
-> **Mobile note.** Anything compiled into a shipped app can be extracted from
-> the package by anyone who installs it, including a `vk_live_` key. Treat a
-> key embedded in a Flutter app as public. For consumer apps, call the Vedika
-> API from your own backend and keep the key on the server. Never read
-> `baseUrl` from remote config, a deep link, or a QR code.
+> **Mobile note.** Treat any key embedded in a Flutter app as public. Keep the
+> Vedika key on your server, and never read `baseUrl` from remote config, a deep
+> link, or a QR code.
 
 ## Testing
 
@@ -257,7 +299,7 @@ final planets = (response['data']['planets'] as List)
 
 ## Multi-language Support
 
-Most endpoints support `?lang=` parameter for responses in 31 languages:
+Most endpoints support `?lang=` parameter, which takes any of 30 language codes (English plus 29 others). A string without a cached translation stays in English; check each endpoint's documentation for coverage:
 
 ```dart
 final panchang = await vedika.astrology.panchang({

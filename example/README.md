@@ -6,7 +6,7 @@ reads the page's messages, and a button uploads the finished capture to
 
 ## Run it
 
-1. `cd sdks/flutter/example && flutter create --platforms=android,ios . && flutter pub get` (the folder holds only the
+1. `cd example && flutter create --platforms=android,ios . && flutter pub get` (the folder holds only the
    Dart sources, so `flutter create` adds the platform projects).
 2. Set `kScanPageUrl`, `kApiHost` and `kApiBase` in `lib/main.dart`. `kApiBase` is your server's proxy for the
    Vedika API; the API key stays on that server, and the SDK sends keys only to hosts you name in `trustedHosts`.
@@ -23,5 +23,3 @@ closes before a capture exists is `cancelled`, and one that cannot continue is `
 on many Android phones; hand a native scanner's capture (iOS RoomPlan, Android ARCore) to
 `scan.acceptCapture(capture)` and call `scan.upload()`. Every `upload()` retry of one capture reuses one
 idempotency key, so a retry does not charge twice.
-
-Record the device run in the receipt table in `sdks/react/examples/react-native-scan/README.md`.

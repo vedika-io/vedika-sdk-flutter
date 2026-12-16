@@ -1,4 +1,4 @@
-// Generated CAD response models; run scripts/sdks/sync-vastu-response-types.py.
+// Generated CAD response models. Do not edit by hand.
 
 class VastuPlanExportIfcDataStoreysItem {
   final Map<String, dynamic> raw;

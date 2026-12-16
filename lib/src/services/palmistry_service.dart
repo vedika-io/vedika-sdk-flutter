@@ -42,7 +42,50 @@ class PalmistryService {
         if (history != null) 'history': history,
       }, idempotencyKey: idempotencyKey);
 
-  /// AI-powered palm reading (placeholder).
-  Future<Map<String, dynamic>> aiReading() =>
-      _client.post('/v2/palmistry/ai-reading', {});
+  /// Read one palm photo, or both hands from two photos.
+  ///
+  /// Send [image] (with [hand]) or [images], never both. A photo is base64 (see
+  /// `QueryService.encodeImage`) or a data URI: JPEG, PNG, WebP or GIF, up to
+  /// 5 MB. The photo is not stored; ask the person for permission first. A
+  /// photo that is not a palm or is too unclear throws and is not charged.
+  Future<Map<String, dynamic>> aiReading({
+    String? image,
+    String? hand,
+    List<PalmPhoto>? images,
+    String? dominantHand,
+    String? language,
+    bool? overlay,
+  }) {
+    final many = images != null && images.isNotEmpty;
+    if ((image != null && image.isNotEmpty) == many) {
+      throw ArgumentError('send either image or images, not both and not neither');
+    }
+    if (many && images.length > 2) {
+      throw ArgumentError.value(images.length, 'images', 'send one or two photos');
+    }
+    return _client.post(
+        '/v2/palmistry/ai-reading',
+        {
+          if (!many) 'image': image,
+          if (!many && hand != null) 'hand': hand,
+          if (many) 'images': [for (final photo in images) photo.toJson()],
+          if (dominantHand != null) 'dominantHand': dominantHand,
+          if (language != null) 'language': language,
+          if (overlay != null) 'overlay': overlay,
+        },
+        timeout: const Duration(seconds: 180));
+  }
+}
+
+/// One photo of a two-hand palm reading.
+class PalmPhoto {
+  /// Base64 or a data URI.
+  final String image;
+
+  /// `left` or `right`.
+  final String hand;
+
+  const PalmPhoto(this.image, this.hand);
+
+  Map<String, dynamic> toJson() => {'image': image, 'hand': hand};
 }

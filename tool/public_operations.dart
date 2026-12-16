@@ -1,8 +1,7 @@
 // Lists the documented public operations and the routes the SDK calls.
 //
-// `dart run tool/public_operations.dart` (from sdks/flutter in the Vedika
-// monorepo) rewrites test/fixtures/public_operations.txt from
-// web/vedika-public/openapi.json.
+// `dart run tool/public_operations.dart` rewrites
+// test/fixtures/public_operations.txt from the public OpenAPI document.
 import 'dart:convert';
 import 'dart:io';
 
