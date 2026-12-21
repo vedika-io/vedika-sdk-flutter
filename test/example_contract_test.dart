@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../tool/reference_files.dart';
+
 void main() {
   final example = File('example/lib/main.dart').readAsStringSync();
   final bridge = File('lib/src/room_scan_bridge.dart').readAsStringSync();
@@ -32,8 +34,8 @@ void main() {
   test('the sample routes the page channel to the controller and injects merge answers', () {
     expect(example, contains("addJavaScriptChannel('VedikaHost'"));
     expect(example, contains('scan.inject = web.runJavaScript'));
-    final page = File('../../web/vedika-public/js/vastu/room-scan-host-bridge.js');
-    if (page.existsSync()) {
+    final page = referenceFile('room-scan-host-bridge.js');
+    if (page != null) {
       expect(page.readAsStringSync(), contains('VedikaHost'));
     } else {
       markTestSkipped('the page bridge lives in the monorepo, not the standalone Flutter repo');

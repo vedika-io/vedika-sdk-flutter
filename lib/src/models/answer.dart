@@ -93,7 +93,13 @@ class VedikaStreamEvent {
   /// The decoded JSON, or the raw text when it is not JSON.
   final Object? data;
 
-  const VedikaStreamEvent(this.type, this.name, this.data);
+  /// What to print for this event, or null when there is nothing: the next piece
+  /// of the answer with the space or line break in front of it, or the whole
+  /// answer when it came in one piece. Printing the [text] of every event prints
+  /// the answer.
+  final String? text;
+
+  const VedikaStreamEvent(this.type, this.name, this.data, {this.text});
 
   static const _known = {
     'started',
@@ -108,7 +114,9 @@ class VedikaStreamEvent {
     'error',
   };
 
-  factory VedikaStreamEvent.parse(String name, String raw) {
+  /// [answering] says that a piece of the answer came before this frame.
+  factory VedikaStreamEvent.parse(String name, String raw,
+      {bool answering = false}) {
     Object? data;
     try {
       data = jsonDecode(raw);
@@ -117,17 +125,22 @@ class VedikaStreamEvent {
     }
     final known = _known.contains(name) &&
         (name != 'ask_user' || AskUser.parse(data) != null);
-    return VedikaStreamEvent(known ? name : 'unknown', name, data);
+    return VedikaStreamEvent(known ? name : 'unknown', name, data,
+        text: _textOf(name, data, answering));
   }
 
-  Map<String, dynamic> get _map {
-    final value = data;
-    return value is Map<String, dynamic> ? value : const {};
-  }
-
-  /// The text of a `clause` frame.
-  String? get text =>
-      type == 'clause' && _map['text'] is String ? _map['text'] as String : null;
+  static String? _textOf(String name, Object? data, bool answering) =>
+      switch ((name, data)) {
+        // The API names the separator only when it is not one space.
+        ('clause', {'text': final String text, 'gap': final String gap}) =>
+          gap + text,
+        ('clause', {'text': final String text}) =>
+          answering ? ' $text' : text,
+        // A short answer comes whole, with no clause before it.
+        ('completed', {'response': final String response}) when !answering =>
+          response,
+        _ => null,
+      };
 
   /// The question of an `ask_user` frame.
   AskUser? get askUser => type == 'ask_user' ? AskUser.parse(data) : null;

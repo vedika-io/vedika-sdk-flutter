@@ -5,11 +5,11 @@ import 'package:http/testing.dart';
 import 'package:test/test.dart';
 import 'package:vedika_sdk/vedika_sdk.dart';
 
+import '../tool/reference_files.dart';
+
 // Keyless synthetic responses: canonical in the monorepo, verified copy in exports.
-final _canonicalDemos = File('../../web/vedika-public/js/catalog/vastu-sandbox-demos.json');
-final _demosFile = _canonicalDemos.existsSync()
-    ? _canonicalDemos
-    : File('test/fixtures/reference/vastu-cad-responses.json');
+final _demosFile = referenceFile('vastu-sandbox-demos.json') ??
+    File('test/fixtures/reference/vastu-cad-responses.json');
 Map<String, dynamic> get demos =>
     (jsonDecode(_demosFile.readAsStringSync()) as Map<String, dynamic>)['demos']
         as Map<String, dynamic>;

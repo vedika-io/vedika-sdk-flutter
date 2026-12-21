@@ -1,3 +1,12 @@
+## 1.1.0 - 2026-12-21
+
+### Fixed
+
+- `event.text` of a streamed answer now starts with the space or line break that
+  belongs in front of it, and a short answer that comes in one piece is the
+  `text` of its `completed` event. Printing every `text` prints the whole answer.
+  The text so far (`partialAnswer`) of a stream that broke is joined the same way.
+
 ## 1.0.6 - 2026-12-16
 
 ### Added

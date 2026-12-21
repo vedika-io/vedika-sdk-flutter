@@ -70,6 +70,45 @@ void main() {
             .having((e) => e.partialAnswer, 'partialAnswer', 'Shani ')));
   });
 
+  for (final (first, second, third) in [
+    ('Your Moon is in Aquarius.', 'It sits in your 6th house.', 'Keep evenings for rest.'),
+    ('Aapka Moon Kumbh mein hai.', 'Yeh 6th house mein baitha hai.', 'Shaam ko aaram kijiye, btaiye kb free hain?'),
+    ('आपका चंद्रमा कुंभ में है।', 'यह छठे भाव में है।', 'शाम को आराम कीजिए।'),
+  ]) {
+    test('printing the text of every event prints the answer: $first', () async {
+      final answer = '$first $second\n\n$third';
+      final pieces = [
+        ('clause', {'text': first}),
+        ('clause', {'text': second}),
+        ('clause', {'text': third, 'gap': '\n\n'}),
+      ];
+      final done = ('completed', {'success': true, 'response': answer});
+      VedikaClient serving(List<(String, Map<String, Object>)> events) =>
+          clientWith((_, __) async => http.StreamedResponse(
+              Stream.value(utf8.encode([
+                for (final (name, data) in events)
+                  'event: $name\ndata: ${jsonEncode(data)}\n\n'
+              ].join())),
+              200));
+      // In pieces, and whole: a short answer has no clause event.
+      for (final events in [
+        [...pieces, done],
+        [done]
+      ]) {
+        final texts = await serving(events)
+            .query
+            .stream('q', birthDetails: birth)
+            .map((event) => event.text ?? '')
+            .toList();
+        expect(texts.join(), answer);
+      }
+      await expectLater(
+          serving(pieces).query.stream('q', birthDetails: birth).finalAnswer(),
+          throwsA(isA<VedikaStreamCutError>()
+              .having((e) => e.partialAnswer, 'partialAnswer', answer)));
+    });
+  }
+
   test('a dropped connection hides the transport error', () async {
     final client = clientWith((request, __) async => http.StreamedResponse(
         Stream.error(http.ClientException('secret ${request.url}')), 200));

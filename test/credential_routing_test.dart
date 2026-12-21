@@ -5,8 +5,7 @@ import 'package:http/testing.dart';
 import 'package:test/test.dart';
 import 'package:vedika_sdk/vedika_sdk.dart';
 
-// The 11 GET-only reference tables + the GET+POST dual, from the API router
-// (VASTU_GET_REFERENCE_ROUTES + VASTU_DUAL_ROUTE in vedika-v2/src/vastu.rs).
+// The 11 read-only reference tables and the route that accepts GET and POST.
 const getOps = [
   'reference/directions/8',
   'reference/directions/16',

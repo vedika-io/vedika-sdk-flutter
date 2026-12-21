@@ -7,22 +7,22 @@ import '../tool/public_operations.dart';
 // Every route the SDK calls must be a documented public operation, with the
 // same HTTP method. The documented operations are vendored in
 // test/fixtures/public_operations.txt so this also runs outside the Vedika
-// monorepo; inside it, the fixture must match web/vedika-public/openapi.json.
+// monorepo. Inside it, the fixture must match the public OpenAPI document.
 void main() {
   final fixture = File(fixturePath)
       .readAsLinesSync()
       .where((l) => l.trim().isNotEmpty)
       .toSet();
-  final spec = File(monorepoSpecPath);
-
   test('fixture matches the published openapi.json', () {
+    final spec = monorepoSpec;
+    if (spec == null) {
+      markTestSkipped('openapi.json is only present in the Vedika monorepo');
+      return;
+    }
     final expected = publicOperations(spec.readAsStringSync());
     expect(fixture, equals(expected.toSet()),
         reason: 'run `dart run tool/public_operations.dart` to refresh it');
-  },
-      skip: spec.existsSync()
-          ? false
-          : 'openapi.json is only present in the Vedika monorepo');
+  });
 
   final calls = sdkCalls(Directory('lib'));
 
