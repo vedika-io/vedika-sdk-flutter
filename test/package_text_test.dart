@@ -1,5 +1,5 @@
-// The package uploads its library, tests and docs, so every line is customer
-// facing. Internal tracker ids, pull-request numbers and deployment-status
+// The package uploads its library, example and docs, and the public repository
+// also carries the tests, so every line is customer facing. Internal tracker ids, pull-request numbers and deployment-status
 // notes mean nothing to a customer and go stale.
 import 'dart:io';
 
@@ -21,6 +21,76 @@ void main() {
     expect(readme, contains('vedika_sdk: ^$version'));
     expect(readme, contains('ref: v$version'));
     expect(readme, isNot(contains('not on pub.dev')));
+  });
+
+  test('the published archive leaves out tests and the maintainer tool', () {
+    final rules = File('.pubignore').readAsLinesSync();
+    expect(rules, containsAll(['/test/', '/tool/']));
+    // .pubignore replaces .gitignore for publishing, so it must repeat it.
+    expect(rules, containsAll(File('.gitignore').readAsLinesSync()));
+  });
+
+  test('published files and source tests carry no repository paths', () {
+    final repositoryPath = RegExp(
+      r'web/[\w-]+|vedika-v\d+|\bvastu\w*\.rs\b|\bsrc/\w+\.rs\b'
+      r'|scripts/[\w-]+|sdks/[\w-]+',
+    );
+    final files = <File>[
+      File('README.md'),
+      File('CHANGELOG.md'),
+      File('pubspec.yaml'),
+      for (final dir in ['lib', 'example', 'test', 'tool'])
+        ...Directory(dir)
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((f) => RegExp(r'\.(dart|md|yaml)$').hasMatch(f.path)),
+    ];
+    expect(files.length, greaterThan(10));
+    expect(
+      files.where((f) => repositoryPath.hasMatch(f.readAsStringSync()))
+          .map((f) => f.path),
+      isEmpty,
+    );
+    for (final dir in ['web', 'scripts', 'sdks']) {
+      expect(repositoryPath.hasMatch('$dir/sample-file'), isTrue);
+    }
+  });
+
+  test('the docs never put a Vedika key into app code', () {
+    final literalKey = RegExp(r"apiKey:\s*'vk_(?:live|ent)_");
+    final docs = <File>[
+      File('README.md'),
+      for (final dir in ['lib', 'example'])
+        ...Directory(dir)
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((f) => RegExp(r'\.(dart|md)$').hasMatch(f.path)),
+    ];
+    for (final file in docs) {
+      expect(literalKey.hasMatch(file.readAsStringSync()), isFalse, reason: file.path);
+    }
+    expect(literalKey.hasMatch("VedikaClient(apiKey: 'vk_" "live_x')"), isTrue);
+  });
+
+  test('every baseUrl in the docs is a bare origin the client accepts', () {
+    final baseUrl = RegExp(r"baseUrl:\s*'(https?://[^']+)'");
+    final files = <File>[
+      File('README.md'),
+      for (final dir in ['lib', 'example'])
+        ...Directory(dir)
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((f) => RegExp(r'\.(dart|md)$').hasMatch(f.path)),
+    ];
+    var seen = 0;
+    for (final file in files) {
+      for (final m in baseUrl.allMatches(file.readAsStringSync())) {
+        seen++;
+        final uri = Uri.parse(m.group(1)!);
+        expect(uri.path.isEmpty || uri.path == '/', isTrue, reason: '${file.path}: ${m.group(1)}');
+      }
+    }
+    expect(seen, greaterThan(2));
   });
 
   test('shipped files carry no internal references', () {

@@ -65,7 +65,7 @@ class VedikaClient {
   static const String vedikaApiHost = 'api.vedika.io';
 
   /// SDK version sent as `X-SDK`. Keep in step with `pubspec.yaml`.
-  static const String sdkVersion = '1.0.6';
+  static const String sdkVersion = '1.1.0';
 
   /// Plain-language questions, whole or streamed, with `ask_user` replies.
   late final QueryService query;
@@ -355,6 +355,7 @@ class VedikaClient {
     var cancelled = false;
     var name = '';
     var data = <String>[];
+    var answering = false;
 
     void fail(Object error) {
       if (out.isClosed) return;
@@ -369,8 +370,11 @@ class VedikaClient {
     void line(String text) {
       if (text.isEmpty) {
         if (data.isNotEmpty) {
-          out.add(VedikaStreamEvent.parse(
-              name.isEmpty ? 'message' : name, data.join('\n')));
+          final event = VedikaStreamEvent.parse(
+              name.isEmpty ? 'message' : name, data.join('\n'),
+              answering: answering);
+          answering = answering || event.type == 'clause';
+          out.add(event);
         }
         name = '';
         data = <String>[];

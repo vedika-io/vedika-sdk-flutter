@@ -5,8 +5,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'reference_files.dart';
+
 const fixturePath = 'test/fixtures/public_operations.txt';
-const monorepoSpecPath = '../../web/vedika-public/openapi.json';
+File? get monorepoSpec => referenceFile('openapi.json');
 
 const _methods = ['get', 'post', 'put', 'patch', 'delete'];
 
@@ -123,7 +125,9 @@ bool isDocumented(SdkCall call, Set<String> operations) {
 }
 
 void main() {
-  final ops = publicOperations(File(monorepoSpecPath).readAsStringSync());
+  final spec = monorepoSpec;
+  if (spec == null) throw StateError('The public OpenAPI document is required');
+  final ops = publicOperations(spec.readAsStringSync());
   File(fixturePath)
     ..createSync(recursive: true)
     ..writeAsStringSync('${ops.join('\n')}\n');

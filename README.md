@@ -11,7 +11,7 @@ from pub.dev. Add to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  vedika_sdk: ^1.0.6
+  vedika_sdk: ^1.1.0
 ```
 
 To use the same release from GitHub instead, pin the release tag:
@@ -21,7 +21,7 @@ dependencies:
   vedika_sdk:
     git:
       url: https://github.com/vedika-io/vedika-sdk-flutter.git
-      ref: v1.0.6
+      ref: v1.1.0
 ```
 
 Then run:
@@ -35,7 +35,7 @@ dart pub get
 ```dart
 final answer = await vedika.query
     .stream('Career kaisa rahega?', birthDetails: birth)
-    .finalAnswer(onEvent: (event) => print(event.text ?? ''));
+    .finalAnswer(onEvent: (event) => setState(() => shown += event.text ?? ''));
 
 final ask = answer.askUser;
 if (ask != null) {
