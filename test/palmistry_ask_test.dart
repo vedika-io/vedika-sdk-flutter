@@ -56,6 +56,6 @@ void main() {
     addTearDown(client.dispose);
     await expectLater(client.palmistry.ask(readingId, 'Where is my reading?'), throwsA(isA<VedikaApiError>()));
     expect(jsonDecode(sent.body), {'readingId': readingId, 'question': 'Where is my reading?'});
-    expect(sent.headers.containsKey('idempotency-key'), isFalse);
+    expect(sent.headers['idempotency-key'], isNotEmpty);
   });
 }

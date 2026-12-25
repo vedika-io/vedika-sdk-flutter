@@ -48,6 +48,12 @@ class PalmistryService {
   /// `QueryService.encodeImage`) or a data URI: JPEG, PNG, WebP or GIF, up to
   /// 5 MB. The photo is not stored; ask the person for permission first. A
   /// photo that is not a palm or is too unclear throws and is not charged.
+  ///
+  /// [depth] `deep` is a closer, longer reading at its own price; it can take up
+  /// to 110 seconds. With it, [question] is what the person wants to know, and
+  /// the reading answers it in `data.answer`. With [birthDetails] (`datetime`,
+  /// `latitude`, `longitude` and, if you have it, `timezone`) the answer uses the
+  /// person's birth chart beside the palm.
   Future<Map<String, dynamic>> aiReading({
     String? image,
     String? hand,
@@ -55,6 +61,9 @@ class PalmistryService {
     String? dominantHand,
     String? language,
     bool? overlay,
+    String? depth,
+    String? question,
+    Map<String, dynamic>? birthDetails,
   }) {
     final many = images != null && images.isNotEmpty;
     if ((image != null && image.isNotEmpty) == many) {
@@ -72,6 +81,9 @@ class PalmistryService {
           if (dominantHand != null) 'dominantHand': dominantHand,
           if (language != null) 'language': language,
           if (overlay != null) 'overlay': overlay,
+          if (depth != null) 'depth': depth,
+          if (question != null) 'question': question,
+          if (birthDetails != null) 'birthDetails': birthDetails,
         },
         timeout: const Duration(seconds: 180));
   }

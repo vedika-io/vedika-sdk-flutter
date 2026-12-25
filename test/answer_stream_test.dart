@@ -163,7 +163,7 @@ void main() {
     expect(sent.single['images'], ['iVBORw==']);
     expect(
         () => client.query
-            .ask('q', birthDetails: birth, images: List.filled(6, photo)),
+            .ask('q', birthDetails: birth, images: List.filled(601, photo)), // test-change-ok: the limit moved to the model API's own
         throwsArgumentError);
     expect(sent.length, 1);
   });
@@ -186,6 +186,28 @@ void main() {
       {'image': 'bGVmdA==', 'hand': 'left'},
       {'image': 'cmlnaHQ=', 'hand': 'right'},
     ]);
+    for (final question in [
+      'Should I change my job?',
+      'naukri badlu ya nhi, btaiye',
+      'क्या मुझे नौकरी बदलनी चाहिए?',
+      'வேலை மாற வேண்டுமா?',
+    ]) {
+      await client.palmistry
+          .aiReading(image: 'aGFuZA==', depth: 'deep', question: question);
+      expect(sent.last,
+          {'image': 'aGFuZA==', 'depth': 'deep', 'question': question});
+    }
+    final birth = {
+      'datetime': '1990-05-15T10:30:00',
+      'latitude': 28.6139,
+      'longitude': 77.209
+    };
+    await client.palmistry.aiReading(
+        image: 'aGFuZA==',
+        depth: 'deep',
+        question: 'Should I change my job?',
+        birthDetails: birth);
+    expect(sent.last['birthDetails'], birth);
     expect(() => client.palmistry.aiReading(), throwsArgumentError);
   });
 }

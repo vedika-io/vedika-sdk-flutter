@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show Random;
 
 import 'package:http/http.dart' as http;
 
@@ -65,7 +66,7 @@ class VedikaClient {
   static const String vedikaApiHost = 'api.vedika.io';
 
   /// SDK version sent as `X-SDK`. Keep in step with `pubspec.yaml`.
-  static const String sdkVersion = '1.1.0';
+  static const String sdkVersion = '1.2.0';
 
   /// Plain-language questions, whole or streamed, with `ask_user` replies.
   late final QueryService query;
@@ -266,6 +267,27 @@ class VedikaClient {
     return http.Response.fromStream(streamed);
   }
 
+  /// Vastu scan operations carry their identity in the body and refuse any
+  /// retry header.
+  static final _scanPath =
+      RegExp(r'/vastu/scans/(save|retrieve|list|delete|timelapse)$');
+
+  /// The `Idempotency-Key` of a call the caller gave none. A key already in the
+  /// body is repeated, because the two must not differ.
+  static String? _callKey(Uri uri, String? body) {
+    if (_scanPath.hasMatch(uri.path)) return null;
+    final sent = body == null ? null : jsonDecode(body);
+    final own = sent is Map
+        ? sent['idempotencyKey'] ?? sent['idempotency_key']
+        : null;
+    if (own is String && own.isNotEmpty) {
+      return own.codeUnits.any((u) => u < 33 || u > 126) ? null : own;
+    }
+    final random = Random.secure();
+    return List.generate(
+        16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
+
   /// Builds a request that carries the key, for this client's host only.
   http.Request _request(
     String method,
@@ -287,7 +309,10 @@ class VedikaClient {
     }
     final request = http.Request(method, uri);
     request.headers.addAll(_headers);
-    if (idempotencyKey != null) {
+    if (idempotencyKey == null) {
+      final key = _callKey(uri, body);
+      if (key != null) request.headers['Idempotency-Key'] = key;
+    } else {
       if (idempotencyKey.isEmpty ||
           idempotencyKey.codeUnits.any((unit) => unit < 33 || unit > 126)) {
         throw ArgumentError.value(idempotencyKey, 'idempotencyKey',
@@ -323,8 +348,13 @@ class VedikaClient {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       _handleResponse(response); // will throw
     }
-    return response.body;
+    return _text(response);
   }
+
+  /// The API sends UTF-8. An older `http` reads a reply that names no charset as
+  /// Latin-1, which breaks every Hindi or Tamil letter.
+  static String _text(http.Response response) =>
+      utf8.decode(response.bodyBytes, allowMalformed: true);
 
   /// Sends a POST request to the Vedika API.
   Future<Map<String, dynamic>> post(
@@ -341,14 +371,29 @@ class VedikaClient {
     return _handleResponse(response);
   }
 
+  /// Sends a PUT request to the Vedika API.
+  Future<Map<String, dynamic>> put(
+      String path, Map<String, dynamic> body) async {
+    final uri = Uri.parse('${config.baseUrl}$path');
+    final response = await _send('PUT', uri, body: jsonEncode(body));
+    return _handleResponse(response);
+  }
+
+  /// Sends a DELETE request to the Vedika API.
+  Future<Map<String, dynamic>> delete(String path) async {
+    final uri = Uri.parse('${config.baseUrl}$path');
+    final response = await _send('DELETE', uri);
+    return _handleResponse(response);
+  }
+
   /// The longest silence allowed between two frames of an answer stream.
   static const Duration _streamIdle = Duration(seconds: 120);
 
   /// POSTs and reads the reply as server-sent events. The request starts when
   /// the stream is listened to, and cancelling the subscription closes it. A
   /// streamed question is never sent a second time.
-  Stream<VedikaStreamEvent> postEvents(
-      String path, Map<String, dynamic> body) {
+  Stream<VedikaStreamEvent> postEvents(String path, Map<String, dynamic> body,
+      {String? idempotencyKey}) {
     final idle = config.timeout > _streamIdle ? config.timeout : _streamIdle;
     late final StreamController<VedikaStreamEvent> out;
     StreamSubscription<String>? lines;
@@ -391,7 +436,7 @@ class VedikaClient {
     Future<void> start() async {
       try {
         final request = _request('POST', Uri.parse('${config.baseUrl}$path'),
-            body: jsonEncode(body));
+            body: jsonEncode(body), idempotencyKey: idempotencyKey);
         request.headers['Accept'] = 'text/event-stream';
         final response =
             await _httpClient.send(request).timeout(config.timeout);
@@ -442,11 +487,12 @@ class VedikaClient {
 
   Map<String, dynamic> _handleResponse(http.Response response) {
     Map<String, dynamic> body;
+    final text = _text(response);
     try {
-      body = jsonDecode(response.body) as Map<String, dynamic>;
+      body = jsonDecode(text) as Map<String, dynamic>;
     } catch (_) {
       // An empty body (204, or an empty error page) has no message to carry.
-      body = response.body.isEmpty ? <String, dynamic>{} : {'error': response.body};
+      body = text.isEmpty ? <String, dynamic>{} : {'error': text};
     }
 
     // Every 2xx is success: async operations and pending collaboration invites
@@ -473,14 +519,6 @@ class VedikaClient {
           body: body,
         );
       case 422:
-        if (body['code'] == 'IDEMPOTENCY_NOT_SUPPORTED') {
-          throw VedikaIdempotencyNotSupportedError(
-            body['message']?.toString() ??
-                'This endpoint does not accept an idempotency key; '
-                    'call again without one',
-            body: body,
-          );
-        }
         throw VedikaApiError(
           body['message']?.toString() ??
               body['error']?.toString() ??

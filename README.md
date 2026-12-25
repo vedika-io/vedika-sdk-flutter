@@ -11,7 +11,7 @@ from pub.dev. Add to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  vedika_sdk: ^1.1.0
+  vedika_sdk: ^1.2.0
 ```
 
 To use the same release from GitHub instead, pin the release tag:
@@ -21,7 +21,7 @@ dependencies:
   vedika_sdk:
     git:
       url: https://github.com/vedika-io/vedika-sdk-flutter.git
-      ref: v1.1.0
+      ref: v1.2.0
 ```
 
 Then run:
@@ -45,6 +45,82 @@ if (ask != null) {
           conversationId: answer.conversationId!, birthDetails: birth)
       .finalAnswer();
 }
+```
+
+## Files, charts and your own tools
+
+These need `speed: 'pro-ultra'`. `VedikaAnswer.fromJson` reads the reply of
+`ask`, with the same fields a streamed answer has.
+
+```dart
+final answer = VedikaAnswer.fromJson(await vedika.query.ask(
+  'What did this reading say about my career, and does my chart agree?',
+  birthDetails: birth,
+  speed: 'pro-ultra',
+  attachments: [
+    VedikaFile(
+        title: 'reading-2024.pdf',
+        mediaType: 'application/pdf',
+        data: await File('reading-2024.pdf').readAsBytes()),
+  ],
+  show: ['chart', 'card'], // what your app can show
+));
+for (final chart in answer.charts) {
+  showPicture(chart.dataUrl, chart.alt); // an SVG data URL
+}
+```
+
+`answer.cards`, `answer.webSearch` (with `webSearch: true`) and
+`answer.limitedReason` sit beside the words too.
+
+Add `'file'` to `show` and a file the person asks for comes back as content in
+`answer.files` (on a stream, a `file` event), and your app builds the .xlsx or
+.docx from it. A stream also sends your tool's input as it is written, in
+`tool_use_delta` events; run calls only from `tool_use`.
+
+A PDF can also go by link: `VedikaFile.link('https://...', title: 'reading.pdf')`.
+
+`ask` and `stream` also take `maxTokens`, `effort`, `detail`, `stop` and
+`idempotencyKey`, your own key that makes a repeat of the same request safe.
+`toolChoice` says which tool may or must be called, such as `{'type': 'auto'}`.
+A tool's `extra` holds its other keys, such as `strict`. A tool type of the model
+API that your app runs needs no schema:
+`VedikaTool.typed(type: 'bash_20250124', name: 'bash')`. The model API's `computer_toolset_20260801` and `browser_toolset_20260801` take no name (`VedikaTool.typed(type: 'computer_toolset_20260801')`), their calls carry `toolsetName`, and a tool type can start `bash_`, `text_editor_`, `computer_`, `browser_`, `memory_` or `wait_`.
+
+Name your own tools in `tools`. When the answer needs one, the turn stops and
+the calls come back in `answer.toolCalls`. Run them, then send the same question
+again with the results. The first request's tools stay in force.
+
+```dart
+final next = await vedika.query.ask(question,
+    birthDetails: birth,
+    speed: 'pro-ultra',
+    toolTurnId: answer.toolCalls!.turnId,
+    toolResults: [
+      VedikaToolResult(
+          toolUseId: answer.toolCalls!.calls.first.id, content: dates),
+    ]);
+```
+
+Files are a PDF or plain text. There is no limit on their number or pages beyond the 25 MB request body. A Pro
+Ultra question takes up to 600 photos, 10 MB each as base64; photos and files sent as data share the 25 MB body. Tool names are 1 to 128 letters, digits, `_` or `-`,
+and a tool's input schema can be any schema the model API takes. A tool call's input is what the model wrote: check
+it before you use it. On Pro Ultra every new request gets a new answer; only a repeat of the same
+request with the same `Idempotency-Key` within 6 hours returns the same answer, free. The max tokens setting goes up
+to 128,000 there and covers the written answer; thinking is extra and billed as output, and the two together never
+pass 128,000.
+
+## Memory for each of your users
+
+Send your own id for the end user as `memoryUserId`. With memory across chats on
+for the key (dashboard, AI defaults), the next chat can use what was saved for
+that id.
+
+```dart
+final saved = await vedika.query.getMemory('user_42'); // saved['text']
+await vedika.query.replaceMemory('user_42', 'Prefers short answers in Hindi.');
+await vedika.query.deleteMemory('user_42');
+await vedika.query.deleteConversation(answer.conversationId!);
 ```
 
 ## Room scan
@@ -191,9 +267,6 @@ try {
     // RATE_LIMIT_EXCEEDED: waiting retryAfterSeconds is enough.
     print('Retry after ${e.retryAfterSeconds} seconds');
   }
-} on VedikaIdempotencyNotSupportedError {
-  // 422 - this endpoint does not take an idempotencyKey. Nothing was charged;
-  // call again without one.
 } on VedikaServerError catch (e) {
   // 5xx - Server error
   print(e.message);
@@ -203,9 +276,10 @@ try {
 }
 ```
 
-The client never retries a request by itself. It sends an `Idempotency-Key` only
-when you pass `idempotencyKey:` to a call that documents one. Do not pass a key
-to calculators that do not list it; they answer 422.
+The client never retries a request by itself. Every call carries an
+`Idempotency-Key` (Vastu scan operations excepted: their identity is in the
+body). When you retry a paid call yourself, pass the same `idempotencyKey:` both
+times so it is charged once.
 
 ## Configuration
 

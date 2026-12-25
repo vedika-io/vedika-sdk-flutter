@@ -1,3 +1,39 @@
+## 1.2.0 - 2026-12-25
+
+### Added
+
+- `toolChoice`, the model API's own tool types (`VedikaTool.typed`) and other
+  tool keys in `extra`, with your own tools.
+- The computer and browser toolsets (`VedikaTool.typed` with no name), and
+  `toolsetName` on a `VedikaToolCall`.
+- `maxTokens`, `effort`, `detail`, `stop` and your own `idempotencyKey` on a
+  question, and a PDF by link (`VedikaFile.link`).
+- `show: ['file']`, `VedikaAnswer.files` and the `file` stream event: the content
+  of a file the person asked for. The `tool_use_delta` stream event: your tool's
+  input as it is written.
+- Files with a question (`attachments`), and what your app can show beside the
+  answer (`show`), with `speed: 'pro-ultra'`.
+- Your own tools (`tools`, `toolTurnId`, `toolResults`).
+- `systemPrompt`, `promptSystem`, `responseFormat`, `responseSchema`,
+  `thinkingSummary`, `vastuContext`, `webSearch` and `memoryUserId` on a
+  question.
+- `VedikaAnswer` carries `toolCalls`, `charts`, `cards`, `webSearch`,
+  `limitedReason` and `thinkingSummary`, and `VedikaAnswer.fromJson` reads the
+  reply of `ask` into it. The stream events `chart`, `card`, `web_search`,
+  `tool_use`, `answer_limited` and `thinking_summary` now have their own `type`
+  instead of `unknown`.
+- `query.getMemory`, `query.replaceMemory`, `query.deleteMemory` and
+  `query.deleteConversation`, and `put` and `delete` on the client.
+- `depth: 'deep'` on a palm reading reads the palm more closely, at its own price.
+  With it, `question` is what the person wants to know, and the reading answers it
+  in `answer`, with `basedOn`. Add `birthDetails` and the answer uses the person's
+  birth chart too; the reading then carries `chart` and `timing`.
+
+### Fixed
+
+- A Hindi, Tamil or other non-English answer of `ask` is read as UTF-8 with every
+  version of the `http` package. An older one broke its letters.
+
 ## 1.1.0 - 2026-12-21
 
 ### Fixed

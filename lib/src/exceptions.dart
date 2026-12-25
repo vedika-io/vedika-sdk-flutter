@@ -118,9 +118,8 @@ class VedikaSubscriptionError extends VedikaApiError {
       {super.statusCode = 403, super.body});
 }
 
-/// Thrown when a call carried an `Idempotency-Key` that the endpoint does not
-/// accept (HTTP 422, `IDEMPOTENCY_NOT_SUPPORTED`). No charge was attempted.
-/// Call again without `idempotencyKey`.
+/// No longer thrown: every paid route takes an `Idempotency-Key`. Kept so that
+/// code which catches it still compiles.
 class VedikaIdempotencyNotSupportedError extends VedikaApiError {
   const VedikaIdempotencyNotSupportedError(super.message,
       {super.statusCode = 422, super.body});

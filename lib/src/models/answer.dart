@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../exceptions.dart';
+import 'beside.dart';
 
 /// One option of an [AskQuestion].
 class AskOption {
@@ -83,8 +84,11 @@ class AskUser {
 /// One named frame of the answer stream.
 class VedikaStreamEvent {
   /// `started`, `stage_completed`, `progress`, `clause`, `ask_user`,
-  /// `completed`, `billing_completed`, `billing_error`, `data_sources`,
-  /// `error`, or `unknown`. A new frame name is `unknown`, never an error.
+  /// `chart`, `card`, `web_search`, `tool_use`, `answer_limited`,
+  /// `thinking_summary`, `completed`, `billing_completed`, `billing_error`,
+  /// `data_sources`, `file`, `tool_use_delta`, `error`, or `unknown`. A new
+  /// frame name is `unknown`, never an error. A `tool_use_delta` is a piece of
+  /// your tool's input as it is written; run calls only from `tool_use`.
   final String type;
 
   /// The frame name as the server sent it.
@@ -107,10 +111,18 @@ class VedikaStreamEvent {
     'progress',
     'clause',
     'ask_user',
+    'chart',
+    'card',
+    'web_search',
+    'tool_use',
+    'answer_limited',
+    'thinking_summary',
     'completed',
     'billing_completed',
     'billing_error',
     'data_sources',
+    'file',
+    'tool_use_delta',
     'error',
   };
 
@@ -146,7 +158,7 @@ class VedikaStreamEvent {
   AskUser? get askUser => type == 'ask_user' ? AskUser.parse(data) : null;
 }
 
-/// What a finished stream amounts to.
+/// What an answer amounts to, streamed or not.
 class VedikaAnswer {
   final String answer;
 
@@ -156,9 +168,31 @@ class VedikaAnswer {
   /// Set when the model asked the user a question instead of finishing.
   final AskUser? askUser;
 
-  /// The whole `completed` frame.
+  /// The whole `completed` frame of a stream, or the whole reply of `ask`.
   final Map<String, dynamic> completed;
   final Map<String, dynamic>? billing;
+
+  /// Set when the model called your tools instead of finishing.
+  final VedikaToolCalls? toolCalls;
+
+  /// The pictures the turn drew, when the question set `show`.
+  final List<VedikaChart> charts;
+
+  /// The results the turn chose to show, when the question set `show`.
+  final List<VedikaCard> cards;
+
+  /// The files the turn made, when `show` had `file`.
+  final List<VedikaAnswerFile> files;
+
+  /// What a web search found and cost.
+  final VedikaWebSearch? webSearch;
+
+  /// Set when the answer was written at a limit, such as `time` or `length`.
+  final String? limitedReason;
+
+  /// The note on how the model reasoned, when the question asked for it. Only
+  /// a stream gives it.
+  final String? thinkingSummary;
 
   const VedikaAnswer({
     required this.answer,
@@ -166,7 +200,55 @@ class VedikaAnswer {
     this.conversationId,
     this.askUser,
     this.billing,
+    this.toolCalls,
+    this.charts = const [],
+    this.cards = const [],
+    this.files = const [],
+    this.webSearch,
+    this.limitedReason,
+    this.thinkingSummary,
   });
+
+  /// The reply of `query.ask`, with the same fields as a streamed answer. A
+  /// part beside the words that cannot be read is left out; the words stay.
+  factory VedikaAnswer.fromJson(Map<String, dynamic> reply) {
+    final response = reply['response'];
+    final conversation = reply['conversationId'];
+    final billing = reply['billing'];
+    final charts = reply['charts'];
+    final cards = reply['cards'];
+    final files = reply['files'];
+    return VedikaAnswer(
+      answer: response is String ? response : '',
+      completed: reply,
+      conversationId: conversation is String ? conversation : null,
+      askUser: AskUser.parse(reply['askUser']),
+      billing: billing is Map<String, dynamic> ? billing : null,
+      toolCalls: VedikaToolCalls.parse(reply),
+      charts: [
+        if (charts is List)
+          for (final chart in charts.map(VedikaChart.parse))
+            if (chart != null) chart,
+      ],
+      cards: [
+        if (cards is List)
+          for (final card in cards.map(VedikaCard.parse))
+            if (card != null) card,
+      ],
+      files: [
+        if (files is List)
+          for (final file in files.map(VedikaAnswerFile.parse))
+            if (file != null) file,
+      ],
+      webSearch: VedikaWebSearch.parse(reply['webSearch']),
+      limitedReason: _limitedReason(reply['answerLimited']),
+    );
+  }
+
+  static String? _limitedReason(Object? json) {
+    final reason = json is Map ? json['reason'] : null;
+    return reason is String && reason.isNotEmpty ? reason : null;
+  }
 }
 
 /// The text to send back for an ask: the picked labels, or the user's own words.
@@ -192,6 +274,13 @@ extension VedikaAnswerStream on Stream<VedikaStreamEvent> {
     Map<String, dynamic>? completed;
     Map<String, dynamic>? billing;
     AskUser? ask;
+    VedikaToolCalls? calls;
+    final charts = <VedikaChart>[];
+    final cards = <VedikaCard>[];
+    final files = <VedikaAnswerFile>[];
+    VedikaWebSearch? web;
+    String? limited;
+    String? thinking;
     try {
       await for (final event in this) {
         onEvent?.call(event);
@@ -202,6 +291,24 @@ extension VedikaAnswerStream on Stream<VedikaStreamEvent> {
             clauses.write(event.text ?? '');
           case 'ask_user':
             ask = event.askUser;
+          case 'tool_use':
+            calls = VedikaToolCalls.parse(data) ?? calls;
+          case 'chart':
+            final chart = VedikaChart.parse(data);
+            if (chart != null) charts.add(chart);
+          case 'card':
+            final card = VedikaCard.parse(data);
+            if (card != null) cards.add(card);
+          case 'file':
+            final file = VedikaAnswerFile.parse(data);
+            if (file != null) files.add(file);
+          case 'web_search':
+            web = VedikaWebSearch.parse(data) ?? web;
+          case 'answer_limited':
+            limited = VedikaAnswer._limitedReason(data) ?? limited;
+          case 'thinking_summary':
+            final note = map?['text'];
+            if (note is String) thinking = note;
           case 'billing_completed':
             billing = map;
           case 'completed':
@@ -223,14 +330,21 @@ extension VedikaAnswerStream on Stream<VedikaStreamEvent> {
       throw VedikaStreamCutError('The stream ended before the answer was complete.',
           partialAnswer: clauses.toString());
     }
-    final response = completed['response'];
-    final conversation = completed['conversationId'];
+    // What an event carried wins over the same field of the `completed` frame.
+    final done = VedikaAnswer.fromJson(completed);
     return VedikaAnswer(
-      answer: response is String ? response : clauses.toString(),
-      conversationId: conversation is String ? conversation : null,
-      askUser: ask,
+      answer: completed['response'] is String ? done.answer : clauses.toString(),
+      conversationId: done.conversationId,
+      askUser: ask ?? done.askUser,
       completed: completed,
       billing: billing,
+      toolCalls: calls ?? done.toolCalls,
+      charts: charts.isNotEmpty ? charts : done.charts,
+      cards: cards.isNotEmpty ? cards : done.cards,
+      files: files.isNotEmpty ? files : done.files,
+      webSearch: web ?? done.webSearch,
+      limitedReason: limited ?? done.limitedReason,
+      thinkingSummary: thinking,
     );
   }
 }
