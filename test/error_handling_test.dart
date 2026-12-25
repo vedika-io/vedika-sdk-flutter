@@ -183,53 +183,40 @@ void main() {
     });
   });
 
-  group('422 IDEMPOTENCY_NOT_SUPPORTED', () {
-    test('is a typed error and the call is not resent', () async {
-      var calls = 0;
-      final client = _client(MockClient((_) async {
-        calls++;
-        return _json(422, {
-          'success': false,
-          'code': 'IDEMPOTENCY_NOT_SUPPORTED',
-          'message': 'Remove the idempotency header and retry; no charge '
-              'was attempted.',
-        });
-      }));
-      await expectLater(
-        client.post('/v2/astrology/transits', {'a': 1}, idempotencyKey: 'k-1'),
-        throwsA(isA<VedikaIdempotencyNotSupportedError>()),
-      );
-      expect(calls, 1);
-      client.dispose();
-    });
-
-    test('a different 422 stays a plain API error', () async {
-      final client = _client(MockClient((_) async =>
-          _json(422, {'code': 'IDEMPOTENCY_KEY_REUSED', 'error': 'reused'})));
-      await expectLater(
-        client.post('/v2/x', {}),
-        throwsA(isA<VedikaApiError>()
-            .having((e) => e, 'type', isNot(isA<VedikaIdempotencyNotSupportedError>()))
-            .having((e) => e.code, 'code', 'IDEMPOTENCY_KEY_REUSED')),
-      );
-      client.dispose();
-    });
+  test('a 422 is an API error and the call is not resent', () async {
+    var calls = 0;
+    final client = _client(MockClient((_) async {
+      calls++;
+      return _json(422, {'code': 'IDEMPOTENCY_KEY_REUSED', 'error': 'reused'});
+    }));
+    await expectLater(
+      client.post('/v2/x', {}),
+      throwsA(isA<VedikaApiError>()
+          .having((e) => e.code, 'code', 'IDEMPOTENCY_KEY_REUSED')),
+    );
+    expect(calls, 1);
+    client.dispose();
   });
 
   group('idempotency headers', () {
-    test('no Idempotency-Key or X-Request-Id unless the caller passes a key',
-        () async {
+    test('every call carries its own key, and a Vastu scan none', () async {
       final seen = <http.BaseRequest>[];
       final client = _client(MockClient((r) async {
         seen.add(r);
         return _json(200, {'success': true});
       }));
+      await client.get('/v2/astrology/panchang');
+      await client.get('/v2/astrology/panchang');
       await client.post('/v2/astrology/birth-chart', {'latitude': 1});
-      await client.astrology.vastu('score/overall', {'zone': 'north'});
-      await client.get('/v2/astrology/horoscope-signs');
+      await client.post(
+          '/v2/reports/prebuilt/generate', {'idempotencyKey': 'report-1'});
+      await client.post('/v2/astrology/vastu/scans/save', {});
+      final keys = [for (final r in seen) r.headers['Idempotency-Key']];
+      expect(keys.take(3), everyElement(isNotEmpty));
+      expect(keys.take(3).toSet().length, 3);
+      expect(keys.skip(3), ['report-1', null]);
       for (final r in seen) {
         final names = r.headers.keys.map((k) => k.toLowerCase()).toSet();
-        expect(names.contains('idempotency-key'), isFalse, reason: r.url.path);
         expect(names.contains('x-idempotency-key'), isFalse,
             reason: r.url.path);
         expect(names.contains('x-request-id'), isFalse, reason: r.url.path);
