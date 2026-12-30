@@ -11,7 +11,7 @@ from pub.dev. Add to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  vedika_sdk: ^1.2.0
+  vedika_sdk: ^1.3.0
 ```
 
 To use the same release from GitHub instead, pin the release tag:
@@ -21,7 +21,7 @@ dependencies:
   vedika_sdk:
     git:
       url: https://github.com/vedika-io/vedika-sdk-flutter.git
-      ref: v1.2.0
+      ref: v1.3.0
 ```
 
 Then run:
@@ -33,6 +33,12 @@ dart pub get
 ## Ask a question
 
 ```dart
+const birth = BirthDetails(
+    datetime: '1990-06-15T14:30:00+05:30',
+    latitude: 28.6139,
+    longitude: 77.2090,
+    timezone: '+05:30');
+
 final answer = await vedika.query
     .stream('Career kaisa rahega?', birthDetails: birth)
     .finalAnswer(onEvent: (event) => setState(() => shown += event.text ?? ''));
@@ -49,14 +55,13 @@ if (ask != null) {
 
 ## Files, charts and your own tools
 
-These need `speed: 'pro-ultra'`. `VedikaAnswer.fromJson` reads the reply of
+`VedikaAnswer.fromJson` reads the reply of
 `ask`, with the same fields a streamed answer has.
 
 ```dart
 final answer = VedikaAnswer.fromJson(await vedika.query.ask(
   'What did this reading say about my career, and does my chart agree?',
   birthDetails: birth,
-  speed: 'pro-ultra',
   attachments: [
     VedikaFile(
         title: 'reading-2024.pdf',
@@ -73,14 +78,12 @@ for (final chart in answer.charts) {
 `answer.cards`, `answer.webSearch` (with `webSearch: true`) and
 `answer.limitedReason` sit beside the words too.
 
-Add `'file'` to `show` and a file the person asks for comes back as content in
-`answer.files` (on a stream, a `file` event), and your app builds the .xlsx or
-.docx from it. A stream also sends your tool's input as it is written, in
+A stream also sends your tool's input as it is written, in
 `tool_use_delta` events; run calls only from `tool_use`.
 
 A PDF can also go by link: `VedikaFile.link('https://...', title: 'reading.pdf')`.
 
-`ask` and `stream` also take `maxTokens`, `effort`, `detail`, `stop` and
+`ask` and `stream` also take `maxTokens`, `effort`, `model`, `thinking`, `detail`, `stop` and
 `idempotencyKey`, your own key that makes a repeat of the same request safe.
 `toolChoice` says which tool may or must be called, such as `{'type': 'auto'}`.
 A tool's `extra` holds its other keys, such as `strict`. A tool type of the model
@@ -94,7 +97,6 @@ again with the results. The first request's tools stay in force.
 ```dart
 final next = await vedika.query.ask(question,
     birthDetails: birth,
-    speed: 'pro-ultra',
     toolTurnId: answer.toolCalls!.turnId,
     toolResults: [
       VedikaToolResult(
@@ -102,13 +104,33 @@ final next = await vedika.query.ask(question,
     ]);
 ```
 
-Files are a PDF or plain text. There is no limit on their number or pages beyond the 25 MB request body. A Pro
+Files are a PDF or plain text. A PDF holds at most 600 pages and has no password, and everything you send must fit in 1,000,000 tokens. We add no other limit beyond the 25 MB request body. A Pro
 Ultra question takes up to 600 photos, 10 MB each as base64; photos and files sent as data share the 25 MB body. Tool names are 1 to 128 letters, digits, `_` or `-`,
 and a tool's input schema can be any schema the model API takes. A tool call's input is what the model wrote: check
-it before you use it. On Pro Ultra every new request gets a new answer; only a repeat of the same
+it before you use it. Every new request gets a new answer; only a repeat of the same
 request with the same `Idempotency-Key` within 6 hours returns the same answer, free. The max tokens setting goes up
-to 128,000 there and covers the written answer; thinking is extra and billed as output, and the two together never
-pass 128,000.
+to 128,000 there and covers thinking and the written answer together, so leave room for both. Both are
+billed as output.
+
+The model writes finished files with code: a CSV, or a Word, Excel, PowerPoint or PDF file when `container`
+names that skill (`docx`, `xlsx`, `pptx` or `pdf`). Each skill needs only its `skill_id`. `container` goes with a
+question as you write it. The files come in `answer.files`, each with its `id`, `title`, `mimeType` and
+`sizeBytes`; on a stream each one is a `file` event, and `finalAnswer()` collects them. `downloadFile` returns
+the bytes. A file is stored until you delete it with `DELETE /v1/files/{id}`.
+
+```dart
+final reply = await vedika.query.ask('Make my chart a PDF',
+    birthDetails: birth,
+    container: {
+      'skills': [
+        {'skill_id': 'pdf'}
+      ]
+    });
+for (final file in VedikaAnswer.fromJson(reply).files) {
+  final bytes = await vedika.query.downloadFile(file.id);
+  await File(file.title.split('/').last).writeAsBytes(bytes);
+}
+```
 
 ## Memory for each of your users
 
@@ -352,7 +374,7 @@ All endpoints return `Map<String, dynamic>` with this structure:
   "success": true,
   "data": { ... },
   "billing": {
-    "charged": 0.003,
+    "charged": 0.00005,
     "currency": "USD"
   },
   "meta": {

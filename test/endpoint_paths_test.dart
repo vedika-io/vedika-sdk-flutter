@@ -29,6 +29,18 @@ void main() {
     expect('${seen.single.method} ${seen.single.url.path}', '$method $path');
   }
 
+  test('a value that would lead to another route is refused before sending',
+      () async {
+    for (final sign in ['..', '../../../api/v1/conversations', 'aries?x=1']) {
+      await expectLater(client.lifestyle.zodiacGift(sign), throwsArgumentError);
+    }
+    expect(seen, isEmpty);
+  });
+
+  test('a birth with no timezone is sent without one', () {
+    expect(bd.toJson().containsKey('timezone'), isFalse);
+  });
+
   final cases = <String, (String, Future<Object?> Function(VedikaClient))>{
     'planets': ('/v2/astrology/planetary-positions', (c) => c.astrology.planets(bd)),
     'houses': ('/v2/astrology/house-cusps', (c) => c.astrology.houses(bd)),

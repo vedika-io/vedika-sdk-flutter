@@ -181,7 +181,7 @@ class VedikaAnswer {
   /// The results the turn chose to show, when the question set `show`.
   final List<VedikaCard> cards;
 
-  /// The files the turn made, when `show` had `file`.
+  /// The finished files the model wrote with code; see `query.downloadFile`.
   final List<VedikaAnswerFile> files;
 
   /// What a web search found and cost.

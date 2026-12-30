@@ -1,8 +1,7 @@
 // What a question can carry beside its words, and what an answer can.
 import 'dart:convert';
 
-/// A file to read with a question, such as an old reading. Needs
-/// `speed: 'pro-ultra'`.
+/// A file to read with a question, such as an old reading.
 class VedikaFile {
   /// Its name, such as `reading-2024.pdf`.
   final String? title;
@@ -65,7 +64,7 @@ class VedikaFile {
 }
 
 /// One of your own tools. The model calls it when the answer needs it: see
-/// `VedikaAnswer.toolCalls`. Needs `speed: 'pro-ultra'`.
+/// `VedikaAnswer.toolCalls`.
 class VedikaTool {
   final String name;
   final String description;
@@ -141,7 +140,7 @@ class VedikaToolCall {
 
 /// A turn that waits for your tools. Run each call, then send the same question
 /// again with [turnId] as `toolTurnId` and one [VedikaToolResult] for each
-/// call. A turn waits one hour.
+/// call. A turn waits 24 hours, 7 days with an Enterprise key.
 class VedikaToolCalls {
   final String turnId;
   final List<VedikaToolCall> calls;
@@ -212,47 +211,61 @@ class VedikaCard {
   }
 }
 
-/// The content of a file the person asked for; your app builds the file from it.
+/// A finished file the model wrote with code: a CSV, or a Word, Excel,
+/// PowerPoint or PDF file when `container` names that skill. Get its bytes with
+/// `query.downloadFile(file.id)`. It is stored until you delete it.
 class VedikaAnswerFile {
-  /// `excel`, with [columns] and [rows], or `word`, with [text].
+  /// Always `file`.
   final String format;
+
+  /// For `query.downloadFile`.
+  final String id;
+
+  /// The file's name.
   final String title;
-  final List<String> columns;
+  final String? mimeType;
+  final int? sizeBytes;
 
-  /// Each cell is a String or a num.
-  final List<List<Object?>> rows;
-
-  /// The document, in markdown.
-  final String text;
-
-  const VedikaAnswerFile(this.format, this.title,
-      {this.columns = const [], this.rows = const [], this.text = ''});
+  const VedikaAnswerFile(this.id, this.title,
+      {this.format = 'file', this.mimeType, this.sizeBytes});
 
   static VedikaAnswerFile? parse(Object? json) {
-    if (json is! Map || json['format'] is! String) return null;
-    final title = json['title'];
-    final columns = json['columns'];
-    final rows = json['rows'];
-    final text = json['text'];
+    if (json is! Map || json['id'] is! String) return null;
+    final format = json['format'];
+    final mimeType = json['mimeType'];
+    final sizeBytes = json['sizeBytes'];
     return VedikaAnswerFile(
-      json['format'] as String,
-      title is String ? title : '',
-      columns: [if (columns is List) ...columns.whereType<String>()],
-      rows: [
-        if (rows is List)
-          for (final row in rows.whereType<List>()) List<Object?>.of(row),
-      ],
-      text: text is String ? text : '',
+      json['id'] as String,
+      _text(json['title']),
+      format: format is String ? format : 'file',
+      mimeType: mimeType is String ? mimeType : null,
+      sizeBytes: sizeBytes is num ? sizeBytes.toInt() : null,
     );
   }
 }
 
-/// A page the answer used.
+/// A page the answer used or a search returned.
 class VedikaWebSource {
   final String url;
   final String title;
 
-  const VedikaWebSource(this.url, this.title);
+  /// When the page was last updated, when the search knows.
+  final String? pageAge;
+
+  const VedikaWebSource(this.url, this.title, {this.pageAge});
+
+  static List<VedikaWebSource> _list(Object? json) => [
+        if (json is List)
+          for (final page in json)
+            if (page is Map && page['url'] is String)
+              VedikaWebSource(
+                page['url'] as String,
+                _text(page['title']),
+                pageAge: page['pageAge'] is String
+                    ? page['pageAge'] as String
+                    : null,
+              ),
+      ];
 }
 
 /// What a web search found and cost. Show the sources with the answer.
@@ -262,29 +275,27 @@ class VedikaWebSearch {
   final double priceUsd;
   final List<VedikaWebSource> sources;
 
+  /// Every page the searches returned, whether or not the answer used it.
+  final List<VedikaWebSource> results;
+
   const VedikaWebSearch(
       {required this.searches,
       required this.pagesRead,
       required this.priceUsd,
-      required this.sources});
+      required this.sources,
+      this.results = const []});
 
   static VedikaWebSearch? parse(Object? json) {
     if (json is! Map) return null;
     final searches = json['searches'];
     final pages = json['pagesRead'];
     final price = json['priceUsd'];
-    final sources = json['sources'];
     return VedikaWebSearch(
       searches: searches is num ? searches.toInt() : 0,
       pagesRead: pages is num ? pages.toInt() : 0,
       priceUsd: price is num ? price.toDouble() : 0.0,
-      sources: [
-        if (sources is List)
-          for (final source in sources)
-            if (source is Map && source['url'] is String)
-              VedikaWebSource(
-                  source['url'] as String, _text(source['title'])),
-      ],
+      sources: VedikaWebSource._list(json['sources']),
+      results: VedikaWebSource._list(json['results']),
     );
   }
 }

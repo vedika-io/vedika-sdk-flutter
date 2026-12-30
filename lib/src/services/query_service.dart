@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import '../client.dart';
 import '../models/answer.dart';
@@ -45,8 +46,11 @@ class QueryService {
     Map<String, dynamic>? toolChoice,
     int? maxTokens,
     String? effort,
+    String? model,
+    Map<String, dynamic>? thinking,
     String? detail,
     List<String>? stop,
+    Object? container,
   }) {
     if (images != null && images.length > maxImages) {
       throw ArgumentError.value(images.length, 'images',
@@ -84,34 +88,44 @@ class QueryService {
       if (toolChoice != null) 'toolChoice': toolChoice,
       if (maxTokens != null) 'maxTokens': maxTokens,
       if (effort != null) 'effort': effort,
+      if (model != null) 'model': model,
+      if (thinking != null) 'thinking': thinking,
       if (detail != null) 'detail': detail,
       if (stop != null && stop.isNotEmpty) 'stop': stop,
+      if (container != null) 'container': container,
     };
   }
 
   /// Ask and wait for the whole answer. `VedikaAnswer.fromJson` reads it with
   /// the same fields a streamed answer has.
   ///
-  /// [images] are base64 (see [encodeImage]), data URIs or public https URLs
-  /// and need `speed: 'pro-ultra'`. A refused photo is not charged and carries
+  /// [images] are base64 (see [encodeImage]), data URIs or public https URLs.
+  /// A refused photo is not charged and carries
   /// an `IMAGE_INPUT_*` code on the error.
   ///
   /// [systemPrompt] is your own instructions for the answer and [promptSystem]
-  /// the answer style, such as `kp`. [responseSchema] is the JSON Schema of the
+  /// another way to choose the chart system: `vedic`, `western`, `kp` or `vastu`. [responseSchema] is the JSON Schema of the
   /// answer, with `responseFormat: 'json_schema'`. [vastuContext] is a Vastu
   /// report the question is about. [thinkingSummary] asks for a short note on
   /// how the model reasoned, which only [stream] gives.
   ///
-  /// These need `speed: 'pro-ultra'`: [attachments] (files to read with the
+  /// A question can also carry [attachments] (files to read with the
   /// question), [show] (what your app can show beside the answer: `chart`,
-  /// `art`, `card`, `file`, `questions`), [memoryUserId] (your own id for the end user; see
+  /// `art`, `card`, `questions`), [memoryUserId] (your own id for the end user; see
   /// [getMemory]), [tools] (your own tools), and [toolTurnId] with
   /// [toolResults] to send back what your tools gave. A file that cannot be
   /// sent throws [ArgumentError] before anything is sent.
   ///
   /// [toolChoice] is the model API's own object, such as `{'type': 'auto'}`.
-  /// [maxTokens], [effort] (`low`, `medium`, `high` or `max`), [detail]
-  /// (`brief`, `standard` or `detailed`) and [stop] shape the answer.
+  /// [maxTokens], [effort] (`low`, `medium`, `high`, `xhigh` or `max`; `medium`
+  /// when left out), [detail] (`brief`, `standard` or `detailed`) and [stop]
+  /// shape the answer.
+  /// [container] (skills) is sent as you write it; an answer that made a file
+  /// lists it in `files`, and [downloadFile] reads it by its `id`.
+  /// [model] is `pro-ultra`, the same as leaving it out, or `pro-ultra-max`, the
+  /// stronger model, which costs more and always thinks.
+  /// [thinking] with `{'type': 'disabled'}` answers without thinking
+  /// first; it goes with [effort] `high` or lower.
   /// [idempotencyKey] is your own key for this request: a repeat of the same key
   /// and question within 6 hours gives back the first answer, free.
   Future<Map<String, dynamic>> ask(
@@ -138,8 +152,11 @@ class QueryService {
     Map<String, dynamic>? toolChoice,
     int? maxTokens,
     String? effort,
+    String? model,
+    Map<String, dynamic>? thinking,
     String? detail,
     List<String>? stop,
+    Object? container,
     String? idempotencyKey,
   }) =>
       _client.post(
@@ -168,8 +185,11 @@ class QueryService {
             toolChoice: toolChoice,
             maxTokens: maxTokens,
             effort: effort,
+            model: model,
+            thinking: thinking,
             detail: detail,
             stop: stop,
+            container: container,
           ),
           idempotencyKey: idempotencyKey,
           timeout: const Duration(seconds: 120));
@@ -207,8 +227,11 @@ class QueryService {
     Map<String, dynamic>? toolChoice,
     int? maxTokens,
     String? effort,
+    String? model,
+    Map<String, dynamic>? thinking,
     String? detail,
     List<String>? stop,
+    Object? container,
     String? idempotencyKey,
   }) =>
       _client.postEvents(
@@ -237,8 +260,11 @@ class QueryService {
             toolChoice: toolChoice,
             maxTokens: maxTokens,
             effort: effort,
+            model: model,
+            thinking: thinking,
             detail: detail,
             stop: stop,
+            container: container,
           ),
           idempotencyKey: idempotencyKey);
 
@@ -265,8 +291,11 @@ class QueryService {
     Map<String, dynamic>? toolChoice,
     int? maxTokens,
     String? effort,
+    String? model,
+    Map<String, dynamic>? thinking,
     String? detail,
     List<String>? stop,
+    Object? container,
     String? idempotencyKey,
   }) =>
       stream(askUserReplyText(picks),
@@ -288,9 +317,16 @@ class QueryService {
           toolChoice: toolChoice,
           maxTokens: maxTokens,
           effort: effort,
+          model: model,
+          thinking: thinking,
           detail: detail,
           stop: stop,
+          container: container,
           idempotencyKey: idempotencyKey);
+
+  /// The bytes of a file an answer made, by its [VedikaAnswerFile.id].
+  Future<Uint8List> downloadFile(String fileId) =>
+      _client.getBytes('/v1/files/${_segment(fileId, 'fileId')}/content');
 
   /// What is saved for one of your end users, by the `memoryUserId` you send
   /// with their questions: `memoryUserId`, `text` and `updatedAt`. When nothing

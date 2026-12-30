@@ -57,4 +57,42 @@ void main() {
       client.dispose();
     }
   });
+
+  test('plan to report sends the kept key and reads both answers', () async {
+    late http.Request seen;
+    var answer = <String, dynamic>{
+      'reading': {'plan': {'rooms': []}},
+      'report': {'downloadUrl': 'https://example.test/report.pdf'},
+      'charges': [{'part': 'reading', 'charged': '0.01'}, {'part': 'report', 'charged': '0.12'}],
+    };
+    final client = VedikaClient(
+      apiKey: 'vk_live_x',
+      httpClient: MockClient((request) async {
+        seen = request;
+        return http.Response(jsonEncode({'success': true, 'data': answer}), 200,
+            headers: {'content-type': 'application/json'});
+      }),
+    );
+    const order = VastuPlanInstantReportRequest(
+      format: 'pdf',
+      plan: {'fileBase64': 'pdf-bytes', 'page': 1},
+      report: {'reportType': 'vastu-home-flat-standard', 'lang': 'hi'},
+    );
+    try {
+      final made = await client.astrology.vastuPlanInstantReport(order, idempotencyKey: 'order-7');
+      expect(seen.url.path, '/v2/astrology/vastu/plan/instant-report');
+      expect(seen.headers['Idempotency-Key'], 'order-7');
+      expect(jsonDecode(seen.body), order.toJson());
+      expect(made.report!['downloadUrl'], 'https://example.test/report.pdf');
+      expect(made.charges, hasLength(2));
+      expect(made.reportNotMade, isNull);
+
+      answer = {...answer, 'report': null, 'reportNotMade': {'code': 'PLAN_NEEDS_REVIEW'}};
+      final held = await client.astrology.vastuPlanInstantReport(order, idempotencyKey: 'order-8');
+      expect(held.report, isNull);
+      expect(held.reportNotMade!['code'], 'PLAN_NEEDS_REVIEW');
+    } finally {
+      client.dispose();
+    }
+  });
 }

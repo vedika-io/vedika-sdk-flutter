@@ -49,12 +49,11 @@ Map<String, Object> besideParts(String words) => {
         'dataUrl': 'data:image/svg+xml;base64,PHN2Zy8+',
       },
       'file': {
-        'format': 'excel',
+        'format': 'file',
+        'id': 'file_1',
         'title': words,
-        'columns': ['Date'],
-        'rows': [
-          ['2027-02-14', 12.5]
-        ],
+        'mimeType': 'text/csv',
+        'sizeBytes': 12,
       },
       'card': {
         'tool': 'vedika_dasha',
@@ -249,6 +248,8 @@ void main() {
           toolChoice: {'type': 'any'},
           maxTokens: 900,
           effort: 'high',
+          model: 'pro-ultra',
+          thinking: {'type': 'disabled'},
           detail: 'brief',
           stop: ['END'],
           idempotencyKey: 'order-0000000000000001');
@@ -262,6 +263,8 @@ void main() {
               toolChoice: {'type': 'any'},
               maxTokens: 900,
               effort: 'high',
+              model: 'pro-ultra',
+              thinking: {'type': 'disabled'},
               detail: 'brief',
               stop: ['END'],
               idempotencyKey: 'order-0000000000000002')
@@ -299,6 +302,8 @@ void main() {
         'toolChoice': {'type': 'any'},
         'maxTokens': 900,
         'effort': 'high',
+        'model': 'pro-ultra',
+        'thinking': {'type': 'disabled'},
         'detail': 'brief',
         'stop': ['END'],
       };
@@ -332,12 +337,11 @@ void main() {
             'data:image/svg+xml;base64,PHN2Zy8+');
         expect(answer.cards.single.tool, 'vedika_dasha');
         expect(answer.cards.single.data, {'current': question});
-        expect(answer.files.single.format, 'excel');
+        expect(answer.files.single.format, 'file');
+        expect(answer.files.single.id, 'file_1');
         expect(answer.files.single.title, question);
-        expect(answer.files.single.columns, ['Date']);
-        expect(answer.files.single.rows, [
-          ['2027-02-14', 12.5]
-        ]);
+        expect(answer.files.single.mimeType, 'text/csv');
+        expect(answer.files.single.sizeBytes, 12);
         expect(answer.webSearch!.searches, 2);
         expect(answer.webSearch!.pagesRead, 1);
         expect(answer.webSearch!.priceUsd, 0.04);

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show Random;
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -66,7 +67,7 @@ class VedikaClient {
   static const String vedikaApiHost = 'api.vedika.io';
 
   /// SDK version sent as `X-SDK`. Keep in step with `pubspec.yaml`.
-  static const String sdkVersion = '1.2.0';
+  static const String sdkVersion = '1.3.0';
 
   /// Plain-language questions, whole or streamed, with `ask_user` replies.
   late final QueryService query;
@@ -263,9 +264,20 @@ class VedikaClient {
     final longest = timeout != null && timeout > config.timeout
         ? timeout
         : config.timeout;
-    final streamed = await _httpClient.send(request).timeout(longest);
-    return http.Response.fromStream(streamed);
+    return _whole(await _httpClient.send(request).timeout(longest), longest);
   }
+
+  /// The whole reply. A body that goes silent for [longest] ends the call.
+  static Future<http.Response> _whole(
+          http.StreamedResponse reply, Duration longest) async =>
+      http.Response.bytes(
+          await http.ByteStream(reply.stream.timeout(longest)).toBytes(),
+          reply.statusCode,
+          request: reply.request,
+          headers: reply.headers,
+          isRedirect: reply.isRedirect,
+          persistentConnection: reply.persistentConnection,
+          reasonPhrase: reply.reasonPhrase);
 
   /// Vastu scan operations carry their identity in the body and refuse any
   /// retry header.
@@ -325,15 +337,35 @@ class VedikaClient {
     return request;
   }
 
+  /// The address of [path] on this API. A value put into a path (a sign, a
+  /// planet) must not lead to another route: `..` is resolved away when the
+  /// address is parsed, and `?` or `#` rewrites it.
+  Uri _uri(String path) {
+    final dots = RegExp(r'(^|/)(\.|%2e){1,2}(/|$)', caseSensitive: false);
+    if (path.contains(RegExp(r'[?#\\]')) || dots.hasMatch(path)) {
+      throw ArgumentError.value(path, 'path', 'has a part that is not a name');
+    }
+    return Uri.parse('${config.baseUrl.replaceFirst(RegExp(r'/$'), '')}$path');
+  }
+
   /// Sends a GET request to the Vedika API.
   Future<Map<String, dynamic>> get(
     String path, {
     Map<String, String>? queryParams,
   }) async {
-    final uri = Uri.parse('${config.baseUrl}$path')
+    final uri = _uri(path)
         .replace(queryParameters: queryParams);
     final response = await _send('GET', uri);
     return _handleResponse(response);
+  }
+
+  /// Sends a GET request and returns the reply's bytes, as a file is.
+  Future<Uint8List> getBytes(String path) async {
+    final response = await _send('GET', _uri(path));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      _handleResponse(response); // will throw
+    }
+    return response.bodyBytes;
   }
 
   /// Sends a GET request and returns the raw response body as a string.
@@ -342,7 +374,7 @@ class VedikaClient {
     String path, {
     Map<String, String>? queryParams,
   }) async {
-    final uri = Uri.parse('${config.baseUrl}$path')
+    final uri = _uri(path)
         .replace(queryParameters: queryParams);
     final response = await _send('GET', uri);
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -363,7 +395,7 @@ class VedikaClient {
     String? idempotencyKey,
     Duration? timeout,
   }) async {
-    final uri = Uri.parse('${config.baseUrl}$path');
+    final uri = _uri(path);
     final response = await _send('POST', uri,
         body: jsonEncode(body),
         idempotencyKey: idempotencyKey,
@@ -374,14 +406,14 @@ class VedikaClient {
   /// Sends a PUT request to the Vedika API.
   Future<Map<String, dynamic>> put(
       String path, Map<String, dynamic> body) async {
-    final uri = Uri.parse('${config.baseUrl}$path');
+    final uri = _uri(path);
     final response = await _send('PUT', uri, body: jsonEncode(body));
     return _handleResponse(response);
   }
 
   /// Sends a DELETE request to the Vedika API.
   Future<Map<String, dynamic>> delete(String path) async {
-    final uri = Uri.parse('${config.baseUrl}$path');
+    final uri = _uri(path);
     final response = await _send('DELETE', uri);
     return _handleResponse(response);
   }
@@ -435,13 +467,13 @@ class VedikaClient {
 
     Future<void> start() async {
       try {
-        final request = _request('POST', Uri.parse('${config.baseUrl}$path'),
+        final request = _request('POST', _uri(path),
             body: jsonEncode(body), idempotencyKey: idempotencyKey);
         request.headers['Accept'] = 'text/event-stream';
         final response =
             await _httpClient.send(request).timeout(config.timeout);
         if (response.statusCode < 200 || response.statusCode >= 300) {
-          _handleResponse(await http.Response.fromStream(response));
+          _handleResponse(await _whole(response, config.timeout));
         }
         final subscription = response.stream
             .timeout(idle)
@@ -485,6 +517,46 @@ class VedikaClient {
         'X-SDK': 'vedika-flutter/$sdkVersion',
       };
 
+  static String _errorMessage(Map<String, dynamic> body, String fallback) {
+    final msg = body['message'];
+    if (msg is String && msg.trim().isNotEmpty) return msg;
+    final err = body['error'];
+    if (err is String && err.trim().isNotEmpty) return err;
+    if (err is Map) {
+      final nested = err['message'];
+      if (nested is String && nested.trim().isNotEmpty) return nested;
+    }
+    return fallback;
+  }
+
+  static int? _parseRetrySeconds(Object? value) {
+    if (value is num && value.isFinite && value >= 0) return value.toInt();
+    if (value is String) {
+      final trimmed = value.trim();
+      final i = int.tryParse(trimmed);
+      if (i != null && i >= 0) return i;
+      final d = double.tryParse(trimmed);
+      if (d != null && d.isFinite && d >= 0) return d.toInt();
+    }
+    return null;
+  }
+
+  static int? _retryAfterSeconds(
+      Map<String, dynamic> body, Map<String, String> headers) {
+    final err = body['error'];
+    final nestedRetry = err is Map ? err['retryAfter'] : null;
+    for (final candidate in [
+      body['retryAfter'],
+      nestedRetry,
+      body['retryAfterSeconds'],
+      headers['retry-after'],
+    ]) {
+      final parsed = _parseRetrySeconds(candidate);
+      if (parsed != null) return parsed;
+    }
+    return null;
+  }
+
   Map<String, dynamic> _handleResponse(http.Response response) {
     Map<String, dynamic> body;
     final text = _text(response);
@@ -505,24 +577,22 @@ class VedikaClient {
     switch (response.statusCode) {
       case 401:
         throw VedikaAuthError(
-          body['error']?.toString() ?? 'Invalid API key',
+          _errorMessage(body, 'Invalid API key'),
           body: body,
         );
       case 402:
         throw VedikaInsufficientCredits(
-          body['error']?.toString() ?? 'Insufficient wallet balance',
+          _errorMessage(body, 'Insufficient wallet balance'),
           body: body,
         );
       case 403:
         throw VedikaSubscriptionError(
-          body['message']?.toString() ?? 'Subscription inactive',
+          _errorMessage(body, 'Subscription inactive'),
           body: body,
         );
       case 422:
         throw VedikaApiError(
-          body['message']?.toString() ??
-              body['error']?.toString() ??
-              'API error: 422',
+          _errorMessage(body, 'API error: 422'),
           statusCode: 422,
           body: body,
         );
@@ -531,14 +601,10 @@ class VedikaClient {
         // rate-limit headers describe the per-minute limiter only, so nothing
         // here is decided from them. `retryAfter` in the body wins over the
         // Retry-After header. This client never retries a 429 by itself.
-        final bodyRetry = body['retryAfter'];
         throw VedikaRateLimitError(
-          body['message']?.toString() ?? 'Rate limit exceeded',
+          _errorMessage(body, 'Rate limit exceeded'),
           body: body,
-          retryAfterSeconds: bodyRetry is num
-              ? bodyRetry.toInt()
-              : int.tryParse(bodyRetry?.toString() ?? '') ??
-                  int.tryParse(response.headers['retry-after'] ?? ''),
+          retryAfterSeconds: _retryAfterSeconds(body, response.headers),
         );
       default:
         if (response.statusCode >= 300 && response.statusCode < 400) {
@@ -554,13 +620,13 @@ class VedikaClient {
         }
         if (response.statusCode >= 500) {
           throw VedikaServerError(
-            body['error']?.toString() ?? 'Server error: ${response.statusCode}',
+            _errorMessage(body, 'Server error: ${response.statusCode}'),
             statusCode: response.statusCode,
             body: body,
           );
         }
         throw VedikaApiError(
-          body['error']?.toString() ?? 'API error: ${response.statusCode}',
+          _errorMessage(body, 'API error: ${response.statusCode}'),
           statusCode: response.statusCode,
           body: body,
         );
