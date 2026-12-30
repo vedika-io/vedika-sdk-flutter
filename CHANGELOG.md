@@ -1,3 +1,31 @@
+## Unreleased
+
+## 1.3.0 - 2026-12-30
+
+### Changed
+
+- `VedikaAnswerFile` is now a finished file the model wrote with code: `id`,
+  `title`, `mimeType` and `sizeBytes`. `columns`, `rows` and `text` are gone, and
+  `show` needs no `'file'`. `finalAnswer()` collects a stream's `file` events, and
+  `client.query.downloadFile` takes the `id`.
+- `spiritual.pilgrimage` takes a map of the request fields, with the birth
+  details, in place of the named `doshas`. The old call sent no birth details,
+  which the API requires.
+
+### Fixed
+
+- A value put into a path, such as a sign, can no longer lead to another route: `..`, `?` and `#` are refused.
+- `BirthDetails.timezone` is no longer `Asia/Kolkata` when you leave it out. The API works it out from the coordinates. The field is now `String?`.
+
+- A `baseUrl` with a slash at its end works. Every call got a 404.
+- A reply that starts and then goes silent ends with a `TimeoutException` after `timeout`. It never ended.
+- `query.replyToAskUser` sends the `model` you give it.
+
+### Added
+
+- A question takes `container` (skills), sent as you write
+  it, and `client.query.downloadFile` returns the bytes of a file an answer made.
+
 ## 1.2.0 - 2026-12-25
 
 ### Added
@@ -6,13 +34,15 @@
   tool keys in `extra`, with your own tools.
 - The computer and browser toolsets (`VedikaTool.typed` with no name), and
   `toolsetName` on a `VedikaToolCall`.
-- `maxTokens`, `effort`, `detail`, `stop` and your own `idempotencyKey` on a
-  question, and a PDF by link (`VedikaFile.link`).
+- `maxTokens`, `effort`, `model`, `thinking`, `detail`, `stop` and your own
+  `idempotencyKey` on a question, and a PDF by link (`VedikaFile.link`).
 - `show: ['file']`, `VedikaAnswer.files` and the `file` stream event: the content
   of a file the person asked for. The `tool_use_delta` stream event: your tool's
   input as it is written.
 - Files with a question (`attachments`), and what your app can show beside the
-  answer (`show`), with `speed: 'pro-ultra'`.
+  answer (`show`).
+- `VedikaWebSearch.results`: every page the searches returned, also when the
+  answer cites none.
 - Your own tools (`tools`, `toolTurnId`, `toolResults`).
 - `systemPrompt`, `promptSystem`, `responseFormat`, `responseSchema`,
   `thinkingSummary`, `vastuContext`, `webSearch` and `memoryUserId` on a
@@ -24,6 +54,9 @@
   instead of `unknown`.
 - `query.getMemory`, `query.replaceMemory`, `query.deleteMemory` and
   `query.deleteConversation`, and `put` and `delete` on the client.
+- `vastuPlanInstantReport()` reads a floor plan and makes the Vastu report from it in
+  one call. It needs an idempotency key you keep, and `report` is empty with the
+  reason beside it when the plan needs a person first.
 - `depth: 'deep'` on a palm reading reads the palm more closely, at its own price.
   With it, `question` is what the person wants to know, and the reading answers it
   in `answer`, with `basedOn`. Add `birthDetails` and the answer uses the person's

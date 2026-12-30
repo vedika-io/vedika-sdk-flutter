@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -14,6 +15,21 @@ VedikaClient _client(MockClient mock) =>
     VedikaClient(apiKey: 'vk_test_x', httpClient: mock);
 
 void main() {
+  test('a reply that starts and then goes silent ends at the time limit',
+      () async {
+    final silent = StreamController<List<int>>();
+    addTearDown(silent.close);
+    final client = VedikaClient(
+        apiKey: 'vk_test_x',
+        timeout: const Duration(milliseconds: 50),
+        httpClient: MockClient.streaming((_, __) async {
+          silent.add(utf8.encode('{"success":'));
+          return http.StreamedResponse(silent.stream, 200);
+        }));
+    await expectLater(client.astrology.horoscope('leo'),
+        throwsA(isA<TimeoutException>()));
+  }, timeout: const Timeout(Duration(seconds: 5)));
+
   group('402 insufficient balance', () {
     test('is typed with required, available and deficit and is not retried',
         () async {
@@ -250,5 +266,90 @@ void main() {
     expect(VedikaClient.sdkVersion, version);
     expect(seen.headers['Authorization'], 'Bearer vk_test_x');
     client.dispose();
+  });
+
+  group('OpenAPI error shapes and spiritual.pilgrimage payload', () {
+    test('extracts nested Error code and message without stringifying Map',
+        () async {
+      final client = _client(MockClient((_) async => _json(400, {
+            'success': false,
+            'error': {
+              'code': 'MISSING_DATETIME',
+              'message': 'datetime is required',
+            },
+          })));
+      await expectLater(
+        client.post('/v2/astrology/birth-chart', {}),
+        throwsA(isA<VedikaApiError>()
+            .having((e) => e.statusCode, 'statusCode', 400)
+            .having((e) => e.code, 'code', 'MISSING_DATETIME')
+            .having((e) => e.message, 'message', 'datetime is required')),
+      );
+      client.dispose();
+    });
+
+    test('parses HTTP 529 ModelError type and message as VedikaServerError',
+        () async {
+      final client = _client(MockClient((_) async => _json(529, {
+            'type': 'error',
+            'error': {
+              'type': 'overloaded_error',
+              'message': 'The model is busy',
+            },
+            'request_id': 'req_529',
+          })));
+      await expectLater(
+        client.post('/v1/messages', {}),
+        throwsA(isA<VedikaServerError>()
+            .having((e) => e.statusCode, 'statusCode', 529)
+            .having((e) => e.code, 'code', 'overloaded_error')
+            .having((e) => e.message, 'message', 'The model is busy')),
+      );
+      client.dispose();
+    });
+
+    test('429 reads nested error code/message and retryAfterSeconds', () async {
+      final client = _client(MockClient((_) async => _json(429, {
+            'success': false,
+            'error': {
+              'code': 'DAILY_LIMIT_EXCEEDED',
+              'message': 'Daily cap reached',
+            },
+            'retryAfterSeconds': 45,
+          })));
+      await expectLater(
+        client.get('/v2/anything'),
+        throwsA(isA<VedikaRateLimitError>()
+            .having((e) => e.code, 'code', 'DAILY_LIMIT_EXCEEDED')
+            .having((e) => e.message, 'message', 'Daily cap reached')
+            .having((e) => e.isDailyLimit, 'isDailyLimit', isTrue)
+            .having((e) => e.isRetryable, 'isRetryable', isFalse)
+            .having((e) => e.retryAfterSeconds, 'retryAfterSeconds', 45)),
+      );
+      client.dispose();
+    });
+
+    test('spiritual.pilgrimage sends birth details to /v2/spiritual/pilgrimage',
+        () async {
+      late Map<String, dynamic> sentBody;
+      late String sentPath;
+      final client = _client(MockClient((r) async {
+        sentPath = r.url.path;
+        sentBody = jsonDecode(r.body) as Map<String, dynamic>;
+        return _json(200, {'success': true, 'data': {}});
+      }));
+      await client.spiritual.pilgrimage({
+        'datetime': '1990-06-15T14:30:00+05:30',
+        'latitude': 28.6139,
+        'longitude': 77.2090,
+        'timezone': '+05:30',
+      });
+      expect(sentPath, '/v2/spiritual/pilgrimage');
+      expect(sentBody['datetime'], '1990-06-15T14:30:00+05:30');
+      expect(sentBody['latitude'], 28.6139);
+      expect(sentBody['longitude'], 77.2090);
+      expect(sentBody['timezone'], '+05:30');
+      client.dispose();
+    });
   });
 }

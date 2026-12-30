@@ -263,6 +263,18 @@ class AstrologyService {
   Future<VastuPlanImportResponse> vastuPlanImportPdf(VastuPlanImportPdfRequest request) async =>
       VastuPlanImportResponse(await vastu('plan/import-pdf', request.toJson()));
 
+  /// A plan file in, the finished Vastu report out. The reading and the report
+  /// are each charged at their own price. Keep [idempotencyKey] with the
+  /// request: sent again with the same key, it returns the same result without
+  /// a second charge.
+  Future<VastuPlanInstantReportResponse> vastuPlanInstantReport(
+          VastuPlanInstantReportRequest request,
+          {required String idempotencyKey}) async =>
+      VastuPlanInstantReportResponse(await _client.post(
+          '/v2/astrology/vastu/plan/instant-report', request.toJson(),
+          idempotencyKey: idempotencyKey,
+          timeout: const Duration(seconds: 120)));
+
   /// A GET reference table, e.g. `reference/mandala/9-zone`,
   /// `reference/mandala/45-devatas`, `reference/directions/8`,
   /// `reference/defects/catalog`, `reference/remedies/catalog`,

@@ -52,8 +52,11 @@ void main() {
       expect(answer.askUser!.questions.single.options.first.recommended, isTrue);
       await client.query
           .replyToAskUser(['करियर और धन'],
-              conversationId: answer.conversationId!, birthDetails: birth)
+              conversationId: answer.conversationId!,
+              birthDetails: birth,
+              model: 'pro-ultra-max')
           .finalAnswer();
+      expect(sent.last['model'], 'pro-ultra-max');
       expect(sent.first['question'], question);
       expect(sent.last['question'], 'करियर और धन');
       expect(sent.last['conversationId'], 'conv_abc123');

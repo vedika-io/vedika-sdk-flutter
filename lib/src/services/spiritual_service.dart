@@ -21,13 +21,9 @@ class SpiritualService {
   Future<Map<String, dynamic>> meditation(Map<String, dynamic> params) =>
       _client.post('/v2/spiritual/meditation', params);
 
-  /// Pilgrimage recommendations for dosha remediation.
-  Future<Map<String, dynamic>> pilgrimage({
-    List<String>? doshas,
-  }) =>
-      _client.post('/v2/spiritual/pilgrimage', {
-        if (doshas != null) 'doshas': doshas,
-      });
+  /// Pilgrimage recommendations based on chart.
+  Future<Map<String, dynamic>> pilgrimage(Map<String, dynamic> params) =>
+      _client.post('/v2/spiritual/pilgrimage', params);
 
   /// Puja (worship) recommendation.
   Future<Map<String, dynamic>> puja(Map<String, dynamic> params) =>

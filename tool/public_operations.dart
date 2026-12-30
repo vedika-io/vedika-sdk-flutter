@@ -31,7 +31,7 @@ class SdkCall {
 }
 
 // `dart format` may break a call as `_client\n    .get(`.
-final _call = RegExp(r'_client\s*\.(get|getRaw|post|put|delete)\(\s*');
+final _call = RegExp(r'_client\s*\.(get|getRaw|getBytes|post|put|delete)\(\s*');
 
 List<SdkCall> sdkCalls(Directory lib) => [
       for (final f in lib.listSync(recursive: true).whereType<File>())
@@ -50,7 +50,7 @@ List<SdkCall> sdkCallsIn(String source, String file) {
       throw FormatException('path is not a single string literal', where);
     }
     final verb = m.group(1)!;
-    calls.add(SdkCall(verb == 'getRaw' ? 'GET' : verb.toUpperCase(),
+    calls.add(SdkCall(verb == 'getRaw' || verb == 'getBytes' ? 'GET' : verb.toUpperCase(),
         path.split('?').first, where));
   }
   return calls;

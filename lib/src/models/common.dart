@@ -71,20 +71,22 @@ class BirthDetails {
   final String datetime;
   final double latitude;
   final double longitude;
-  final String timezone;
+  /// An IANA name such as `Europe/London`. Left out, the API works it out from
+  /// the coordinates.
+  final String? timezone;
 
   const BirthDetails({
     required this.datetime,
     required this.latitude,
     required this.longitude,
-    this.timezone = 'Asia/Kolkata',
+    this.timezone,
   });
 
   Map<String, dynamic> toJson() => {
         'datetime': datetime,
         'latitude': latitude,
         'longitude': longitude,
-        'timezone': timezone,
+        if (timezone != null) 'timezone': timezone,
       };
 }
 

@@ -12,10 +12,19 @@ class VedikaApiError implements Exception {
   const VedikaApiError(this.message, {this.statusCode, this.body});
 
   /// Machine-readable error `code` from the response body (for example
-  /// `INSUFFICIENT_BALANCE`, `DAILY_LIMIT_EXCEEDED`), if the API sent one.
+  /// `INSUFFICIENT_BALANCE`, `DAILY_LIMIT_EXCEEDED`, `overloaded_error`),
+  /// reading top-level `code`, nested `error.code`, or `error.type`.
   String? get code {
     final value = body?['code'];
-    return value is String ? value : null;
+    if (value is String && value.isNotEmpty) return value;
+    final err = body?['error'];
+    if (err is Map) {
+      final nested = err['code'];
+      if (nested is String && nested.isNotEmpty) return nested;
+      final kind = err['type'];
+      if (kind is String && kind.isNotEmpty) return kind;
+    }
+    return null;
   }
 
   @override

@@ -200,6 +200,19 @@ void main() {
         returnsNormally);
   });
 
+  test('an address with a slash at its end is the same address', () async {
+    late Uri seen;
+    final client = VedikaClient(
+        apiKey: 'k',
+        baseUrl: 'https://api.vedika.io/',
+        httpClient: MockClient((request) async {
+          seen = request.url;
+          return _ok();
+        }));
+    await client.astrology.horoscope('leo');
+    expect(seen.path, '/v2/astrology/horoscope/leo');
+  });
+
   test('a foreign host is reachable only by naming it in trustedHosts', () {
     // Deliberate, per-host opt-in for a customer proxy. Naming the host is the
     // point: there is no blanket "allow any host" flag.

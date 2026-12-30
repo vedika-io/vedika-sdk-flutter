@@ -31,3 +31,28 @@ class VastuPlanImportResponse {
   Map<String, double> get confidence => (data["confidence"] as Map).map((k, v) => MapEntry(k as String, (v as num).toDouble()));
   Map<String, dynamic> get pricing => Map<String, dynamic>.from(data["pricing"] as Map);
 }
+
+/// A plan file and the Vastu report to make from it. [format] is `image`, `pdf`,
+/// `dxf` or `ifc`, and [plan] is the body of that reading call. [report] is the
+/// body of the report call without `property`: the plan file is the property.
+/// [storey] names the floor when the file has more than one.
+class VastuPlanInstantReportRequest {
+  final String format;
+  final Map<String, dynamic> plan;
+  final Map<String, dynamic> report;
+  final Object? storey;
+  const VastuPlanInstantReportRequest({required this.format, required this.plan, required this.report, this.storey});
+  Map<String, dynamic> toJson() => {"format": format, "plan": plan, "report": report, if (storey != null) "storey": storey};
+}
+/// The plan that was read and the report made from it. [report] is null when
+/// [reportNotMade] says why.
+class VastuPlanInstantReportResponse {
+  final Map<String, dynamic> raw;
+  const VastuPlanInstantReportResponse(this.raw);
+  Map<String, dynamic> get data => Map<String, dynamic>.from(raw["data"] as Map);
+  Map<String, dynamic> get reading => Map<String, dynamic>.from(data["reading"] as Map);
+  Map<String, dynamic>? get report => _mapOrNull(data["report"]);
+  Map<String, dynamic>? get reportNotMade => _mapOrNull(data["reportNotMade"]);
+  List<Map<String, dynamic>> get charges => (data["charges"] as List).map((v) => Map<String, dynamic>.from(v as Map)).toList();
+}
+Map<String, dynamic>? _mapOrNull(Object? value) => value == null ? null : Map<String, dynamic>.from(value as Map);

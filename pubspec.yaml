@@ -4,10 +4,10 @@ description: >
   Covers astrology, tarot, numerology,
   Chinese astrology, I Ching, crystals, runes, palmistry,
   and 20+ spiritual and lifestyle domains.
-version: 1.2.0
+version: 1.3.0
 homepage: https://vedika.io
 repository: https://github.com/vedika-io/vedika-sdk-flutter
-documentation: https://vedika.io/docs/guides/flutter-integration
+documentation: https://vedika.io/guides/flutter-integration
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
